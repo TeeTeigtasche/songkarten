@@ -1,4 +1,5 @@
 import { config } from './config'
+import { findeLied, hauptinterpret, kurztitel, passenderTreffer, type Lied } from './hitster'
 import type { Karte } from './karte'
 
 /**
@@ -38,22 +39,56 @@ async function itunes(id: string): Promise<string | undefined> {
   return a.results?.[0]?.previewUrl
 }
 
+interface DeezerSong { title: string; artist?: { name: string }; preview?: string }
+async function deezerSuche(lied: Lied): Promise<string | undefined> {
+  if (lied.isrc) {
+    const t = await jsonp<DeezerSong>(`https://api.deezer.com/track/isrc:${encodeURIComponent(lied.isrc)}?output=jsonp`)
+    if (t.preview) return t.preview
+  }
+  const ohneZeichen = (s: string) => s.replace(/"/g, ' ')
+  const q = `artist:"${ohneZeichen(hauptinterpret(lied.interpret))}" track:"${ohneZeichen(kurztitel(lied.titel))}"`
+  const a = await jsonp<{ data?: DeezerSong[] }>(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=25&output=jsonp`)
+  return passenderTreffer(lied, (a.data ?? []).filter((t) => t.preview), (t) => t.title, (t) => t.artist?.name ?? '')?.preview
+}
+
+interface ItunesSong { trackName?: string; artistName?: string; previewUrl?: string }
+async function itunesSuche(lied: Lied): Promise<string | undefined> {
+  const q = `${hauptinterpret(lied.interpret)} ${kurztitel(lied.titel)}`
+  const a = await jsonp<{ results?: ItunesSong[] }>(
+    `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=25&country=${config.land}`,
+  )
+  return passenderTreffer(lied, (a.results ?? []).filter((t) => t.previewUrl), (t) => t.trackName ?? '', (t) => t.artistName ?? '')?.previewUrl
+}
+
 export type Dienst = 'deezer' | 'itunes'
 export interface Suche {
   url?: string
   dienst?: Dienst
   /** true = ein Dienst war nicht erreichbar, ein neuer Versuch lohnt sich. */
   gestoert: boolean
+  /** Hitster-Ausgabe oder Kartennummer ist nicht in unseren Listen. */
+  unbekannt?: boolean
 }
 
 /** Sucht der Reihe nach eine spielbare Vorschau. `ohne` überspringt Dienste, deren Ton nicht lief. */
 export async function findeVorschau(karte: Karte, ohne: ReadonlySet<Dienst> = new Set()): Promise<Suche> {
   let gestoert = false
+  let lied: Lied | null = null
+  if (karte.hitster) {
+    try {
+      lied = await findeLied(karte.hitster)
+    } catch {
+      return { gestoert: true }
+    }
+    if (!lied) return { gestoert: false, unbekannt: true }
+  }
   for (const dienst of ['deezer', 'itunes'] as const) {
     const id = karte[dienst]
-    if (!id || ohne.has(dienst)) continue
+    if (!(id || lied) || ohne.has(dienst)) continue
     try {
-      const url = await (dienst === 'deezer' ? deezer(id) : itunes(id))
+      const url = await (lied
+        ? (dienst === 'deezer' ? deezerSuche(lied) : itunesSuche(lied))
+        : (dienst === 'deezer' ? deezer(id!) : itunes(id!)))
       if (url?.startsWith('https://')) return { url, dienst, gestoert }
     } catch {
       gestoert = true

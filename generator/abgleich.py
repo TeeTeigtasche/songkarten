@@ -98,7 +98,7 @@ def jahr_aus(datum: str | None) -> int | None:
 
 
 def jahr_bestimmen(
-    quellen: dict[str, int | None], titel: str, sampler: bool = False
+    quellen: dict[str, int | None], titel: str, sampler: bool = False, mit_mb: bool = True
 ) -> tuple[int | None, str, list[str]]:
     """Frühestes Jahr gewinnt, denn Neuauflagen sind immer jünger als das Original.
 
@@ -114,7 +114,10 @@ def jahr_bestimmen(
     einig = sum(j - jahr <= 1 for j in bekannt.values())
     if max(bekannt.values()) - jahr > 1 and einig < 2:
         gruende.append("Jahr uneinig: " + ", ".join(f"{q} {j}" for q, j in bekannt.items()))
-    if not bekannt.get("MusicBrainz"):
+    if not mit_mb:
+        if len(bekannt) < 2:
+            gruende.append(f"Jahr nur von {quelle}")
+    elif not bekannt.get("MusicBrainz"):
         gruende.append("Jahr nicht durch MusicBrainz bestätigt")
         if sampler:
             gruende.append("Song stammt von einem Sampler")

@@ -1,8 +1,11 @@
+import { leseHitster, type HitsterKarte } from './hitster'
+
 /** Inhalt eines QR-Codes: nur IDs, damit niemand etwas gespoilert bekommt. */
 export interface Karte {
   spotify?: string
   deezer?: string
   itunes?: string
+  hitster?: HitsterKarte
 }
 
 const FORMAT = /(?:^|#)K1\.([A-Za-z0-9]{22}|-)\.(\d{1,15}|-)\.(\d{1,15}|-)$/
@@ -16,5 +19,7 @@ export function leseKarte(text: string): Karte | null {
     return spotify || deezer || itunes ? { spotify, deezer, itunes } : null
   }
   const s = SPOTIFY.exec(t)
-  return s ? { spotify: s[1] } : null
+  if (s) return { spotify: s[1] }
+  const hitster = leseHitster(t)
+  return hitster ? { hitster } : null
 }

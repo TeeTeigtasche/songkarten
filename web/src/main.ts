@@ -133,7 +133,7 @@ async function holeVorschau(): Promise<void> {
     return
   }
   erneutLohnt = s.gestoert || kaputt.size > 0
-  hinweis = erneutLohnt ? 'Der Musikdienst antwortet nicht. Bist du online?'
+  hinweis = s.unbekannt ? 'Diese Hitster-Karte kenne ich noch nicht.' : erneutLohnt ? 'Der Musikdienst antwortet nicht. Bist du online?'
     : karte!.spotify && !spotify.spotifyAngemeldet() ? 'Für diesen Song gibt es keine Vorschau. Er läuft nur mit Spotify-Anmeldung.'
       : 'Für diesen Song gibt es keinen Ton. Nimm eine andere Karte.'
   zeige('kein-ton')

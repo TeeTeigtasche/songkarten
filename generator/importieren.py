@@ -14,6 +14,7 @@ FELDER = {
     "interpret": ("artist name s", "künstlername n", "artist name", "artist names", "interpret", "artist", "künstler"),
     "isrc": ("isrc", "track isrc"),
     "dauer_ms": ("track duration ms", "track dauer ms", "duration ms"),
+    "jahr": ("jahr", "year"),
     "album_datum": ("album release date", "veröffentlichungsdatum des albums", "release date"),
 }
 
@@ -65,6 +66,7 @@ def lies_csv(name: str, inhalt: bytes) -> list[dict]:
             "dauer_ms": int(dauer) if dauer.isdigit() else 0,
             "album_datum": w["album_datum"],
             "sampler": False,
+            "jahr": w["jahr"] if re.fullmatch(r"\d{4}", w["jahr"]) else "",
         })
     return songs
 

@@ -86,7 +86,7 @@ def zusammenfuehren(alt: list[dict], neu: list[dict], playlist: str) -> tuple[in
     return anzahl, doppelt
 
 
-def ergaenzen(song: dict, deezer: Deezer, itunes: ITunes, mb: MusicBrainz, mit_login: bool = False) -> None:
+def ergaenzen(song: dict, deezer: Deezer, itunes: ITunes, mb: MusicBrainz | None, mit_login: bool = False) -> None:
     """Fehlende IDs und Jahr nachtragen. Von Hand gesetzte Werte haben Vorrang."""
     interpret = song["interpret"].split(",")[0].strip()
     dauer = int(song["dauer_ms"]) if song["dauer_ms"].isdigit() else 0
@@ -100,18 +100,26 @@ def ergaenzen(song: dict, deezer: Deezer, itunes: ITunes, mb: MusicBrainz, mit_l
             offen.append(name)
             return None
 
-    d = None if song["deezer_id"] else frage("Deezer", lambda: deezer.finde(song["titel"], interpret, dauer, song["isrc"]))
+    # Fehlt das Jahr noch, auch bei bekannter ID erneut fragen: Die Jahre der Dienste zählen beim Vergleich mit.
+    ohne_jahr = not song["jahr"]
+    d = None if song["deezer_id"] and not ohne_jahr else frage("Deezer", lambda: deezer.finde(song["titel"], interpret, dauer, song["isrc"]))
     if d:
-        song["deezer_id"], jahre["Deezer"] = d.id, d.jahr
-    i = None if song["itunes_id"] else frage("iTunes", lambda: itunes.finde(song["titel"], interpret, dauer))
+        song["deezer_id"], jahre["Deezer"] = song["deezer_id"] or d.id, d.jahr
+    i = None if song["itunes_id"] and not ohne_jahr else frage("iTunes", lambda: itunes.finde(song["titel"], interpret, dauer))
     if i:
-        song["itunes_id"], jahre["iTunes"] = i.id, i.jahr
+        song["itunes_id"], jahre["iTunes"] = song["itunes_id"] or i.id, i.jahr
 
     gruende = []
     if not song["jahr"]:
-        jahre["MusicBrainz"] = frage("MusicBrainz", lambda: mb.erstes_jahr(song["titel"], interpret, song["isrc"]))
-        jahr, song["jahr_quelle"], gruende = jahr_bestimmen(jahre, song["titel"], song["sampler"] == "ja")
+        if mb:
+            jahre["MusicBrainz"] = frage("MusicBrainz", lambda: mb.erstes_jahr(song["titel"], interpret, song["isrc"]))
+        jahr, song["jahr_quelle"], gruende = jahr_bestimmen(jahre, song["titel"], song["sampler"] == "ja", mb is not None)
         song["jahr"] = str(jahr or "")
+    else:
+        # Jahr war vorgegeben. Nennt ein Dienst ein früheres, stimmt vermutlich die Vorgabe nicht.
+        frueher = {q: j for q, j in jahre.items() if j and song["jahr"].isdigit() and j < int(song["jahr"])}
+        if frueher:
+            gruende.append("früheres Jahr gefunden: " + ", ".join(f"{q} {j}" for q, j in frueher.items()))
     if not (song["deezer_id"] or song["itunes_id"]):
         gruende.append("keine Vorschau gefunden, läuft nur mit Spotify-Login" if song["spotify_id"] and mit_login
                        else "kein Ton: keine Vorschau gefunden")
@@ -127,7 +135,7 @@ def ergaenzen(song: dict, deezer: Deezer, itunes: ITunes, mb: MusicBrainz, mit_l
 def abgleichen(songs: list[dict], cfg: dict) -> None:
     suche = cfg.get("suche", {})
     agent = f"Songkarten/0.1 ({suche.get('kontakt') or 'privates Bastelprojekt'})"
-    dienste = Deezer(agent), ITunes(agent, suche.get("land", "DE")), MusicBrainz(agent)
+    dienste = Deezer(agent), ITunes(agent, suche.get("land", "DE")), MusicBrainz(agent) if suche.get("musicbrainz", True) else None
     zeilen = [s for s in songs if not s["abgeglichen"]]
     if not zeilen:
         print("Alle Songs sind schon abgeglichen.")
@@ -247,9 +255,14 @@ def main() -> int:
                "abgleich": befehl_abgleich, "pdf": befehl_pdf}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("befehl", choices=befehle)
-    wahl = p.parse_args().befehl
+    p.add_argument("--ohne-musicbrainz", action="store_true", help="Jahre nur aus Spotify, Deezer und iTunes")
+    argumente = p.parse_args()
+    wahl = argumente.befehl
     try:
-        befehle[wahl](einstellungen())
+        cfg = einstellungen()
+        if argumente.ohne_musicbrainz:
+            cfg.setdefault("suche", {})["musicbrainz"] = False
+        befehle[wahl](cfg)
     except (Abbruch, ImportFehler, SpotifyFehler, PdfFehler, tabelle.TabellenFehler) as e:
         print(f"\nFehler: {e}", file=sys.stderr)
         return 1

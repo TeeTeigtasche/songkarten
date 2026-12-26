@@ -27,14 +27,19 @@ class Dienst:
     def hole(self, url: str, **parameter) -> dict:
         if self.aus:
             raise QuelleGestoert(self.name)
-        for versuch in range(3):
+        grund = ""
+        for versuch in range(5):
+            if versuch:
+                time.sleep(wartezeit)
+            wartezeit = 4 * 2 ** versuch  # 4, 8, 16, 32 Sekunden
             warten = self.pause - (time.monotonic() - self._letzter)
             if warten > 0:
                 time.sleep(warten)
             try:
                 antwort = self.sitzung.get(url, params=parameter, timeout=15)
                 self._letzter = time.monotonic()
-                if antwort.status_code == 404:
+                grund = f"Status {antwort.status_code}"
+                if antwort.status_code in (400, 404):  # Frage nicht verstanden oder nichts gefunden
                     self._fehler = 0
                     return {}
                 if antwort.ok:
@@ -44,10 +49,15 @@ class Dienst:
                     if not (isinstance(fehler, dict) and fehler.get("code") == 4):
                         self._fehler = 0
                         return daten
-            except (requests.RequestException, ValueError):
+                    grund = "Abfragelimit erreicht"
+                gewuenscht = antwort.headers.get("Retry-After", "")
+                if gewuenscht.isdigit():
+                    wartezeit = min(max(wartezeit, int(gewuenscht)), 60)
+            except (requests.RequestException, ValueError) as e:
                 self._letzter = time.monotonic()
-            time.sleep(4 * (versuch + 1))
+                grund = f"{type(e).__name__}: {str(e)[:200]}"
         self._fehler += 1
+        print(f"\n  {self.name} antwortet nicht ({grund}).")
         if self.aus:
             print(f"\n  {self.name} antwortet nicht mehr und wird für diesen Lauf übersprungen.")
         raise QuelleGestoert(self.name)
@@ -95,7 +105,7 @@ class MusicBrainz(Dienst):
     URL = "https://musicbrainz.org/ws/2/recording"
 
     def __init__(self, agent: str):
-        super().__init__("MusicBrainz", 1.1, agent)
+        super().__init__("MusicBrainz", 1.5, agent)
 
     def erstes_jahr(self, titel: str, interpret: str, isrc: str) -> int | None:
         jahre = []

@@ -4,10 +4,11 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import requests
 from reportlab.lib.units import mm
 
 import karten
@@ -15,7 +16,7 @@ import tabelle
 from abgleich import Treffer, bester_treffer, jahr_bestimmen, titel_saeubern
 from importieren import dateien, lies_csv
 from pdf import Layout, schriften_laden, umbrechen
-from quellen import MusicBrainz, QuelleGestoert
+from quellen import Deezer, MusicBrainz, QuelleGestoert
 from spotify import lies_eintrag, playlist_id
 
 
@@ -91,6 +92,13 @@ class Import(unittest.TestCase):
         self.assertEqual((a[0]["interpret"], a[0]["dauer_ms"], a[0]["album_datum"]), ("A, B", 5, "1999"))
         self.assertEqual((b[0]["titel"], b[0]["interpret"], b[0]["spotify_id"], b[0]["isrc"]), ("T", "A", self.ID, "I1"))
 
+    def test_vorgegebenes_jahr(self):
+        s = lies_csv("x", "Titel;Interpret;Jahr\nA;B;1982\n".encode("utf-8-sig"))[0]
+        songs = []
+        karten.zusammenfuehren(songs, [s], "alt")
+        karten.ergaenzen(songs[0], Fest(Treffer("5", "A", "B", 0, 1980)), Fest(Treffer("6", "A", "B", 0, 1999)), None)
+        self.assertEqual((songs[0]["jahr"], songs[0]["pruefen"]), ("1982", "früheres Jahr gefunden: Deezer 1980"))
+
     def test_zip(self):
         with tempfile.TemporaryDirectory() as d:
             with zipfile.ZipFile(Path(d) / "alle.zip", "w") as z:
@@ -135,6 +143,14 @@ class Abgleich(unittest.TestCase):
         karten.ergaenzen(s, Fest(Treffer("5", "A", "B", 0, 2011)), Fest(None), Fest(1975))
         self.assertEqual((s["jahr"], s["deezer_id"], s["abgeglichen"]), ("1975", "5", "ja"))
 
+    def test_ohne_musicbrainz(self):
+        s = song(album_datum="2011")
+        karten.ergaenzen(s, Fest(Treffer("5", "A", "B", 0, 1975)), Fest(Treffer("6", "A", "B", 0, 1975)), None)
+        self.assertEqual((s["jahr"], s["abgeglichen"], s["pruefen"]), ("1975", "ja", ""))
+        s = song(album_datum="2011")
+        karten.ergaenzen(s, Fest(Treffer("5", "A", "B")), Fest(None), None)
+        self.assertEqual((s["jahr"], s["pruefen"]), ("2011", "Jahr nur von Spotify"))
+
     def test_handjahr_bleibt(self):
         s = song(jahr="1969")
         karten.ergaenzen(s, Fest(None), Fest(None), Fest(1950))
@@ -145,6 +161,28 @@ class Abgleich(unittest.TestCase):
         s = song(album_datum="2011")
         karten.ergaenzen(s, Fest(Treffer("5", "A", "B")), Fest(None), Fest(QuelleGestoert("MB")))
         self.assertEqual((s["jahr"], s["abgeglichen"]), ("", ""))
+        # Zweiter Lauf: Das iTunes-Jahr darf nicht verloren gehen, die vorhandene ID bleibt.
+        s["itunes_id"] = "7"
+        karten.ergaenzen(s, Fest(None), Fest(Treffer("8", "A", "B", 0, 1975)), Fest(None))
+        self.assertEqual((s["jahr"], s["itunes_id"], s["abgeglichen"]), ("1975", "7", "ja"))
+
+
+class Netz(unittest.TestCase):
+    def dienst(self, *antworten):
+        d = Deezer("test")
+        d.pause = 0
+        d.sitzung.get = Mock(side_effect=[a if isinstance(a, Exception) else Mock(status_code=a, ok=a < 400, headers={"Retry-After": "9"}, json=lambda: {"ok": 1}) for a in antworten])
+        return d
+
+    def test_erholt_sich(self):
+        with patch("quellen.time.sleep") as schlaf:
+            self.assertEqual(self.dienst(503, requests.ConnectionError("weg"), 200).hole("u"), {"ok": 1})
+        self.assertEqual([a.args[0] for a in schlaf.call_args_list], [9, 8])
+
+    def test_gibt_auf_und_nennt_grund(self):
+        with patch("quellen.time.sleep"), patch("builtins.print") as druck, self.assertRaises(QuelleGestoert):
+            self.dienst(*[503] * 5).hole("u")
+        self.assertIn("503", druck.call_args_list[0].args[0])
 
 
 class JahrDerFassung(unittest.TestCase):

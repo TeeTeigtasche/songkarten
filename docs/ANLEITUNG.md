@@ -43,6 +43,8 @@ python karten.py import
 
 Das dauert etwa 4 Sekunden pro Song. Mit Strg+C kannst du unterbrechen, `python karten.py abgleich` macht später weiter.
 
+Ist MusicBrainz überlastet, geht es auch ohne: `python karten.py abgleich --ohne-musicbrainz`. Prüfe dann die Jahre älterer Songs selbst.
+
 Öffne danach `songs.xlsx`:
 
 - **Rot:** Jahr oder Vorschau fehlt. Diese Songs werden nicht gedruckt.
@@ -65,6 +67,16 @@ python karten.py pdf
 3. Drucke dann **ein** Blatt `karten.pdf` und scanne alle zwölf Karten, bevor du den Rest druckst.
 4. Nimm Papier ab etwa 200 g/m², sonst scheint das Jahr durch. **Matte** Laminierfolie spiegelt beim Scannen weniger.
 5. Schneidest du nach dem Laminieren, sind die Kanten offen. Haltbarer: erst schneiden, dann mit Abstand laminieren und mit 2–3 mm Folienrand ausschneiden.
+
+## Offizielle Hitster-Karten scannen
+
+Die App spielt auch Karten aus echten Hitster-Spielen, mit 30-Sekunden-Vorschau und ohne Spotify. Unterstützt sind die deutschen Ausgaben Original, Schlagerparty, Summer Party, Guilty Pleasures, Bingo, Rock, Celebration, Platinum, Bayern 1, Movies & TV und Christmas sowie einige ausländische.
+
+Neue Ausgaben: `web/tools/hitster_listen.py` erneut ausführen und den Namen in `web/src/hitster.ts` ergänzen.
+
+## Eigene Listen importieren
+
+Eine CSV-Datei mit den Spalten `Titel;Interpret;Jahr` genügt. Ein eingetragenes Jahr wird übernommen und nur gemeldet, wenn ein Dienst ein früheres nennt.
 
 ## 7. Später: ganze Songs mit Spotify Premium
 

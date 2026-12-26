@@ -111,6 +111,8 @@ Spotify nennt das Datum des **Albums**. Bei Remastern und Samplern ist das oft J
 
 **Im Prototyp enthalten:** Scannen, Licht, Vorschau mit Ausweichquelle, Pause, Neustart, Installation als App, Spotify-Login (ausgeschaltet), Generator, Prüfliste, Testseite.
 
+**Nachträglich ergänzt:** Offizielle Hitster-Karten lassen sich scannen. Ihr QR-Code enthält nur eine Kartennummer, den Song liefern offene Kartenlisten (MIT-Lizenz). Die Vorschau sucht die App dann live, im Einzelfall kann sie daher fehlen oder eine andere Aufnahme sein.
+
 **Sinnvoll für später:**
 
 1. Teams und Punktestand auf dem Handy
