@@ -1,4 +1,7 @@
-"""Abfragen bei Deezer, iTunes und MusicBrainz. Alle drei brauchen keinen Schlüssel."""
+"""Abfragen bei iTunes und MusicBrainz. Beide brauchen keinen Schlüssel.
+
+Deezer ist nicht dabei: Der öffentliche Zugang endet im Januar 2027.
+"""
 from __future__ import annotations
 
 import time
@@ -44,12 +47,8 @@ class Dienst:
                     return {}
                 if antwort.ok:
                     daten = antwort.json()
-                    # Deezer meldet ein erreichtes Limit mit Status 200 und Code 4.
-                    fehler = daten.get("error") if isinstance(daten, dict) else None
-                    if not (isinstance(fehler, dict) and fehler.get("code") == 4):
-                        self._fehler = 0
-                        return daten
-                    grund = "Abfragelimit erreicht"
+                    self._fehler = 0
+                    return daten
                 gewuenscht = antwort.headers.get("Retry-After", "")
                 if gewuenscht.isdigit():
                     wartezeit = min(max(wartezeit, int(gewuenscht)), 60)
@@ -61,28 +60,6 @@ class Dienst:
         if self.aus:
             print(f"\n  {self.name} antwortet nicht mehr und wird für diesen Lauf übersprungen.")
         raise QuelleGestoert(self.name)
-
-
-class Deezer(Dienst):
-    BASIS = "https://api.deezer.com"
-
-    def __init__(self, agent: str):
-        super().__init__("Deezer", 0.15, agent)
-
-    def finde(self, titel: str, interpret: str, dauer_ms: int, isrc: str) -> Treffer | None:
-        if isrc:
-            t = self.hole(f"{self.BASIS}/track/isrc:{isrc}")
-            if t.get("id") and t.get("preview"):
-                return self._treffer(t, jahr_aus(t.get("release_date")))
-        # Ohne ISRC-Treffer: Suche. Nur Songs mit Vorschau helfen uns.
-        such = f'artist:"{_ohne_anfuehrung(interpret)}" track:"{_ohne_anfuehrung(suchtitel(titel))}"'
-        daten = self.hole(f"{self.BASIS}/search", q=such, limit=15).get("data") or []
-        return bester_treffer(titel, interpret, dauer_ms, [self._treffer(t) for t in daten if t.get("preview")])
-
-    @staticmethod
-    def _treffer(t: dict, jahr: int | None = None) -> Treffer:
-        return Treffer(str(t["id"]), t.get("title", ""), (t.get("artist") or {}).get("name", ""),
-                       int(t.get("duration") or 0) * 1000, jahr)
 
 
 class ITunes(Dienst):

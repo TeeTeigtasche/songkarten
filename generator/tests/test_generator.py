@@ -15,8 +15,8 @@ import karten
 import tabelle
 from abgleich import Treffer, bester_treffer, jahr_bestimmen, titel_saeubern
 from importieren import dateien, lies_csv
-from pdf import Layout, schriften_laden, umbrechen
-from quellen import Deezer, MusicBrainz, QuelleGestoert
+from pdf import FARBEN, Layout, schriften_laden, umbrechen
+from quellen import ITunes, MusicBrainz, QuelleGestoert
 from spotify import lies_eintrag, playlist_id
 
 
@@ -96,8 +96,13 @@ class Import(unittest.TestCase):
         s = lies_csv("x", "Titel;Interpret;Jahr\nA;B;1982\n".encode("utf-8-sig"))[0]
         songs = []
         karten.zusammenfuehren(songs, [s], "alt")
-        karten.ergaenzen(songs[0], Fest(Treffer("5", "A", "B", 0, 1980)), Fest(Treffer("6", "A", "B", 0, 1999)), None)
-        self.assertEqual((songs[0]["jahr"], songs[0]["pruefen"]), ("1982", "früheres Jahr gefunden: Deezer 1980"))
+        karten.ergaenzen(songs[0], Fest(Treffer("6", "A", "B", 0, 1980)), None)
+        self.assertEqual((songs[0]["jahr"], songs[0]["pruefen"]), ("1982", "früheres Jahr gefunden: iTunes 1980"))
+
+    def test_alte_liste_mit_deezer_hinweis(self):
+        s = song(jahr="1982", itunes_id="6", pruefen="früheres Jahr gefunden: iTunes 1980; nicht erreichbar: Deezer – später „abgleich“ erneut starten")
+        karten.ergaenzen(s, Fest(AssertionError("keine Abfrage nötig")), None)
+        self.assertEqual((s["pruefen"], s["abgeglichen"]), ("früheres Jahr gefunden: iTunes 1980", "ja"))
 
     def test_zip(self):
         with tempfile.TemporaryDirectory() as d:
@@ -112,7 +117,7 @@ class Tabelle(unittest.TestCase):
     def test_hin_und_zurueck(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "songs.xlsx"
-            alt = [song(titel="7/11", jahr="1989", deezer_id="0123"), song(titel="=1+1", pruefen="kein Ton: x")]
+            alt = [song(titel="7/11", jahr="1989", itunes_id="0123"), song(titel="=1+1", pruefen="kein Ton: x")]
             tabelle.schreiben(p, alt)
             self.assertEqual(tabelle.lesen(p), alt)
 
@@ -140,36 +145,36 @@ class Fest:
 class Abgleich(unittest.TestCase):
     def test_vollstaendig(self):
         s = song(album_datum="2011-01-01")
-        karten.ergaenzen(s, Fest(Treffer("5", "A", "B", 0, 2011)), Fest(None), Fest(1975))
-        self.assertEqual((s["jahr"], s["deezer_id"], s["abgeglichen"]), ("1975", "5", "ja"))
+        karten.ergaenzen(s, Fest(Treffer("5", "A", "B", 0, 2011)), Fest(1975))
+        self.assertEqual((s["jahr"], s["itunes_id"], s["abgeglichen"]), ("1975", "5", "ja"))
 
     def test_ohne_musicbrainz(self):
         s = song(album_datum="2011")
-        karten.ergaenzen(s, Fest(Treffer("5", "A", "B", 0, 1975)), Fest(Treffer("6", "A", "B", 0, 1975)), None)
-        self.assertEqual((s["jahr"], s["abgeglichen"], s["pruefen"]), ("1975", "ja", ""))
+        karten.ergaenzen(s, Fest(Treffer("6", "A", "B", 0, 1975)), None)
+        self.assertEqual((s["jahr"], s["abgeglichen"], s["pruefen"]), ("1975", "ja", "Jahr uneinig: Spotify 2011, iTunes 1975"))
         s = song(album_datum="2011")
-        karten.ergaenzen(s, Fest(Treffer("5", "A", "B")), Fest(None), None)
+        karten.ergaenzen(s, Fest(Treffer("6", "A", "B")), None)
         self.assertEqual((s["jahr"], s["pruefen"]), ("2011", "Jahr nur von Spotify"))
 
     def test_handjahr_bleibt(self):
         s = song(jahr="1969")
-        karten.ergaenzen(s, Fest(None), Fest(None), Fest(1950))
+        karten.ergaenzen(s, Fest(None), Fest(1950))
         self.assertEqual(s["jahr"], "1969")
         self.assertIn("kein Ton", s["pruefen"])
 
     def test_stoerung_bleibt_offen(self):
         s = song(album_datum="2011")
-        karten.ergaenzen(s, Fest(Treffer("5", "A", "B")), Fest(None), Fest(QuelleGestoert("MB")))
+        karten.ergaenzen(s, Fest(None), Fest(QuelleGestoert("MB")))
         self.assertEqual((s["jahr"], s["abgeglichen"]), ("", ""))
         # Zweiter Lauf: Das iTunes-Jahr darf nicht verloren gehen, die vorhandene ID bleibt.
         s["itunes_id"] = "7"
-        karten.ergaenzen(s, Fest(None), Fest(Treffer("8", "A", "B", 0, 1975)), Fest(None))
+        karten.ergaenzen(s, Fest(Treffer("8", "A", "B", 0, 1975)), Fest(None))
         self.assertEqual((s["jahr"], s["itunes_id"], s["abgeglichen"]), ("1975", "7", "ja"))
 
 
 class Netz(unittest.TestCase):
     def dienst(self, *antworten):
-        d = Deezer("test")
+        d = ITunes("test", "DE")
         d.pause = 0
         d.sitzung.get = Mock(side_effect=[a if isinstance(a, Exception) else Mock(status_code=a, ok=a < 400, headers={"Retry-After": "9"}, json=lambda: {"ok": 1}) for a in antworten])
         return d
@@ -208,17 +213,18 @@ class JahrDerFassung(unittest.TestCase):
 
 class Druck(unittest.TestCase):
     def test_nur_vorschau(self):
-        nur_spotify, mit_ton = song(titel="S", jahr="1999", spotify_id="a" * 22), song(titel="V", jahr="1999", deezer_id="5")
+        nur_spotify, mit_ton = song(titel="S", jahr="1999", spotify_id="a" * 22), song(titel="V", jahr="1999", itunes_id="5")
         with tempfile.TemporaryDirectory() as d, patch.object(karten, "AUSGABE", Path(d)), patch.object(karten, "karten_pdf", return_value=1) as druck, patch("builtins.print"):
             for login, erwartet in ((False, ["V"]), (True, ["S", "V"])):
                 karten.befehl_pdf({"app": {"spotify_login": login}}, [nur_spotify, mit_ton])
                 self.assertEqual([s["titel"] for s in druck.call_args.args[1]], erwartet)
+                self.assertEqual([a.args[0].name for a in druck.call_args_list[-2:]], ["karten.pdf", "karten_schlicht.pdf"])
 
     def test_qr(self):
-        s = song(spotify_id="a" * 22, deezer_id="5")
-        self.assertEqual(karten.qr_text(s, "https://x.github.io/y/"), "https://x.github.io/y/#K1." + "a" * 22 + ".5.-")
+        s = song(spotify_id="a" * 22, itunes_id="5")
+        self.assertEqual(karten.qr_text(s, "https://x.github.io/y/"), "https://x.github.io/y/#K1." + "a" * 22 + ".-.5")
         with self.assertRaises(karten.Abbruch):
-            karten.qr_text(song(deezer_id="5.0x"), "")
+            karten.qr_text(song(itunes_id="5.0x"), "")
 
     def test_duplex_liegt_uebereinander(self):
         breite, hoehe = 210 * mm, 297 * mm
@@ -234,6 +240,18 @@ class Druck(unittest.TestCase):
                         y = hoehe - y - l.groesse
                     self.assertAlmostEqual(vx, x, 1)
                     self.assertAlmostEqual(vy, y, 1)
+
+    def test_symbole(self):
+        f = karten.symbol_fuer({"symbole": {"Christliche*": "kreuz", "rock": "blitz"}})
+        self.assertEqual([f(song(playlist=p)) for p in ("christliche_klassiker_2", "Rock", "x")], ["kreuz", "blitz", "note"])
+        with self.assertRaises(karten.Abbruch):
+            karten.symbol_fuer({"symbole": {"a": "hund"}})
+
+    def test_weisse_schrift_ist_lesbar(self):
+        for f in FARBEN:
+            werte = [int(f[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            r, g, b = (w / 12.92 if w <= 0.04045 else ((w + 0.055) / 1.055) ** 2.4 for w in werte)
+            self.assertGreater(1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05), 4.5, f)
 
     def test_umbruch_bleibt_im_rahmen(self):
         schriften_laden()

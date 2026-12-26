@@ -14,12 +14,11 @@ Stand: 26. Dezember 2026
 ```
 Playlists --> Generator (PC) --> songs.xlsx --> karten.pdf --> gedruckte Karte
               gleicht ab mit     du prüfst                         |
-              Deezer, iTunes,                                      | QR: nur IDs
+              iTunes und                                           | QR: nur IDs
               MusicBrainz                                          v
                                        Web-App (GitHub Pages) scannt und spielt
                                        1. Spotify, falls angemeldet
-                                       2. Deezer-Vorschau
-                                       3. iTunes-Vorschau
+                                       2. iTunes-Vorschau
 ```
 
 Die schwierige Zuordnung passiert **einmal am PC**, nicht beim Spielen. Die App muss nichts suchen, sondern nur eine ID abspielen. Fehler siehst du so vor dem Druck.
@@ -38,7 +37,7 @@ Die schwierige Zuordnung passiert **einmal am PC**, nicht beim Spielen. Die App 
 ### Format im QR-Code
 
 ```
-https://deinname.github.io/songkarten/#K1.<Spotify-ID>.<Deezer-ID>.<iTunes-ID>
+https://deinname.github.io/songkarten/#K1.<Spotify-ID>.-.<iTunes-ID>
 ```
 
 - `K1` ist die Versionsnummer. So bleiben alte Karten lesbar, wenn sich das Format ändert.
@@ -68,14 +67,16 @@ Die [Entwicklerregeln](https://developer.spotify.com/personal/documentation/poli
 - **CORS:** Web API und PKCE-Login sind für Browser gedacht. `localhost` ist als Rückleitung verboten, `127.0.0.1` ist [erlaubt](https://developer.spotify.com/personal/documentation/web-api/concepts/redirect_uri.md).
 - **`preview_url`** liefert für neue Apps praktisch nichts mehr und wird nicht verwendet.
 
-### Vorschau über Deezer und iTunes
+### Vorschau über iTunes
 
-- **CORS:** Deezer sendet keine passenden Freigaben, iTunes nur unzuverlässig. Beide bieten offiziell JSONP an. Das nutzt die App.
-- **Restrisiko JSONP:** Dabei läuft ein kleines Skript des Anbieters in der App. Es kommt nur per HTTPS direkt von Deezer und Apple.
-- **Deezer-Links laufen ab.** Auf der Karte steht deshalb die ID, nie der Link.
-- **Zuordnung:** Deezer findet Songs über die ISRC, die Kennung der genauen Aufnahme. Das ist viel sicherer als eine Textsuche. iTunes wird nach Titel, Interpret **und** Länge abgeglichen.
+- **Deezer fällt weg:** Deezer [beendet im Januar 2027](https://en.deezercommunity.com/features-feedback-44/permission-to-use-deezer-30-second-previews-in-a-music-quiz-game-app-not-video-83699) den öffentlichen Zugang. Karten enthalten deshalb nur noch iTunes-IDs. Die App fragt Deezer bis dahin nur als Notlösung.
+- **Folge:** Es gibt nur eine Tonquelle. Schränkt Apple sie ein, sind die Karten ohne Spotify-Login stumm.
+
+- **CORS:** iTunes sendet die Freigaben nur unzuverlässig, bietet aber offiziell JSONP an. Das nutzt die App.
+- **Restrisiko JSONP:** Dabei läuft ein kleines Skript des Anbieters in der App. Es kommt nur per HTTPS direkt vom Anbieter.
+- **Zuordnung:** iTunes wird nach Titel, Interpret **und** Länge abgeglichen.
 - **Limit:** iTunes erlaubt etwa [20 Abfragen pro Minute](https://performance-partners.apple.com/search-api). Beim Spielen reicht das, der Generator wartet entsprechend.
-- **Regeln:** Apple erlaubt Vorschauen nur zur Bewerbung von Store-Inhalten und [nicht zur Unterhaltung](https://performance-partners.apple.com/resources/documentation/itunes-store-web-service-search-api/). Auch hier bleibt eine Grauzone. Deezers Bedingungen habe ich nicht im Einzelnen geprüft.
+- **Regeln:** Apple erlaubt Vorschauen nur zur Bewerbung von Store-Inhalten und [nicht zur Unterhaltung](https://performance-partners.apple.com/resources/documentation/itunes-store-web-service-search-api/). Auch hier bleibt eine Grauzone.
 
 ### iOS Safari
 
@@ -86,15 +87,14 @@ Die [Entwicklerregeln](https://developer.spotify.com/personal/documentation/poli
 
 ### Falsche Jahreszahlen
 
-Spotify nennt das Datum des **Albums**. Bei Remastern und Samplern ist das oft Jahrzehnte zu spät. Der Generator vergleicht Spotify, Deezer, iTunes und MusicBrainz und nimmt das früheste Jahr. Widersprechen sich die Quellen, wird die Zeile gelb.
+Spotify nennt das Datum des **Albums**. Bei Remastern und Samplern ist das oft Jahrzehnte zu spät. Der Generator vergleicht Spotify, iTunes und auf Wunsch MusicBrainz und nimmt das früheste Jahr. Widersprechen sich die Quellen, wird die Zeile gelb.
 
 ### Songs ohne Ton
 
-1. Suche bei Deezer über ISRC, dann über Text.
-2. Suche bei iTunes.
-3. Nur auf Spotify vorhanden: rot, wird nicht gedruckt, solange `spotify_login = false` ist.
-4. Nirgends gefunden: ebenfalls rot. Du kannst eine Deezer- oder iTunes-ID von Hand eintragen.
-5. Verschwindet ein Song später, meldet die App das ohne Spoiler, und du ziehst die nächste Karte.
+1. Suche bei iTunes.
+2. Nur auf Spotify vorhanden: rot, wird nicht gedruckt, solange `spotify_login = false` ist.
+3. Nirgends gefunden: ebenfalls rot. Du kannst eine iTunes-ID von Hand eintragen.
+4. Verschwindet ein Song später, meldet die App das ohne Spoiler, und du ziehst die nächste Karte.
 
 ### Öffentliches Repository
 
@@ -109,16 +109,15 @@ Spotify nennt das Datum des **Albums**. Bei Remastern und Samplern ist das oft J
 
 ## 3. Umfang
 
-**Im Prototyp enthalten:** Scannen, Licht, Vorschau mit Ausweichquelle, Pause, Neustart, Installation als App, Spotify-Login (ausgeschaltet), Generator, Prüfliste, Testseite.
+**Im Prototyp enthalten:** Scannen, Licht, Vorschau mit Ausweichquelle, Pause, Neustart, Installation als App, Spotify-Login (ausgeschaltet), Update-Hinweis, wählbare Hördauer (5, 10, 30 Sekunden), farbige Karten mit Symbol je Kartensatz, Generator, Prüfliste, Testseite.
 
 **Nachträglich ergänzt:** Offizielle Hitster-Karten lassen sich scannen. Ihr QR-Code enthält nur eine Kartennummer, den Song liefern offene Kartenlisten (MIT-Lizenz). Die Vorschau sucht die App dann live, im Einzelfall kann sie daher fehlen oder eine andere Aufnahme sein.
 
 **Sinnvoll für später:**
 
 1. Teams und Punktestand auf dem Handy
-2. Hördauer begrenzen (5, 10 oder 20 Sekunden) als Schwierigkeitsgrad
-3. Kartensätze mit Symbol, etwa „80er“ oder „Party“
-4. Eigenes Kartendesign mit Farbe bis zum Rand
+2. Spielen ohne Karten mit zufälligen Songs
+3. Kaputte Karten in der App merken
 
 **Bewusst nicht geplant:** Online-Mehrspieler (braucht einen Server) und eigene MP3s im öffentlichen Repository (Urheberrecht).
 

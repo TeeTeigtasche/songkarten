@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import cos, pi, sin
 from pathlib import Path
 
 import segno
@@ -13,9 +14,12 @@ from reportlab.pdfbase.ttfonts import TTFError, TTFont
 from reportlab.pdfgen.canvas import Canvas
 
 ORDNER = Path(__file__).parent
-SCHWARZ = HexColor("#111111")
-# Farbe je Jahrzehnt, nur auf der Rückseite. Vorne wäre sie ein Hinweis auf das Jahr.
-FARBEN = ["#8d5a2b", "#b23a48", "#d1495b", "#e07a1f", "#c79a00", "#4c956c", "#1f8a8a", "#2f6fb0", "#6a4c93", "#a83f8f"]
+SCHWARZ, WEISS, RAHMEN = HexColor("#111111"), HexColor("#ffffff"), HexColor("#14302b")
+# Farbe je Jahrzehnt (2000er, 2010er, ..., 1990er), nur auf der Rückseite. Vorne wäre sie ein Hinweis auf das Jahr.
+# Alle sind dunkel genug für weiße Schrift.
+FARBEN = ["#2b66a8", "#6a4c93", "#b0323f", "#5b4636", "#4d5a66", "#4a6b2a", "#80600a", "#a34a16", "#a82e70", "#17705f"]
+SYMBOLE = ("note", "kreuz", "stern", "herz", "krone", "blitz")
+FELD = 3 * mm  # Abstand des Farbfelds zum Kartenrand, gleicht kleine Fehler beim Drucken und Schneiden aus
 RAND = 8 * mm  # Druckerrand, der frei bleiben muss
 
 
@@ -130,12 +134,54 @@ def umbrechen(text: str, schrift: str, start: float, minimum: float, breite: flo
     return gekuerzt, minimum
 
 
-def vorderseite(c: Canvas, x: float, y: float, g: float, inhalt: str) -> None:
+def symbol(c: Canvas, name: str, x: float, y: float, g: float, farbe) -> None:
+    """Zeichnet ein Symbol mit Kantenlänge g, Mittelpunkt (x, y)."""
+    c.saveState()
+    c.translate(x - g / 2, y - g / 2)
+    c.scale(g / 100, g / 100)
+    c.setFillColor(farbe)
+    c.setStrokeColor(farbe)
+    p = c.beginPath()
+
+    def vieleck(*punkte):
+        p.moveTo(*punkte[0])
+        for q in punkte[1:]:
+            p.lineTo(*q)
+        p.close()
+
+    if name == "kreuz":
+        vieleck((42, 0), (58, 0), (58, 56), (84, 56), (84, 72), (58, 72), (58, 100), (42, 100), (42, 72), (16, 72), (16, 56), (42, 56))
+    elif name == "stern":
+        vieleck(*[(50 + r * sin(pi * i / 5), 47 + r * cos(pi * i / 5)) for i, r in enumerate([52, 21] * 5)])
+    elif name == "herz":
+        p.moveTo(50, 6)
+        p.curveTo(0, 44, -4, 92, 28, 92)
+        p.curveTo(42, 92, 50, 80, 50, 74)
+        p.curveTo(50, 80, 58, 92, 72, 92)
+        p.curveTo(104, 92, 100, 44, 50, 6)
+        p.close()
+    elif name == "krone":
+        vieleck((10, 12), (90, 12), (98, 78), (70, 50), (50, 92), (30, 50), (2, 78))
+    elif name == "blitz":
+        vieleck((60, 100), (14, 44), (44, 44), (36, 0), (86, 60), (54, 60))
+    else:
+        p.ellipse(8, 0, 34, 26)
+        p.ellipse(60, 10, 34, 26)
+        vieleck((34, 13), (42, 13), (42, 74), (86, 84), (86, 23), (94, 23), (94, 100), (34, 86))
+    c.drawPath(p, stroke=0, fill=1)
+    c.restoreState()
+
+
+def vorderseite(c: Canvas, x: float, y: float, g: float, inhalt: str, zeichen: str = "note", farbig: bool = True) -> None:
+    c.setStrokeColor(RAHMEN if farbig else SCHWARZ)
+    c.setLineWidth((0.9 if farbig else 0.3) * mm)
+    c.roundRect(x + FELD, y + FELD, g - 2 * FELD, g - 2 * FELD, 4 * mm, stroke=1, fill=0)
+    symbol(c, zeichen, x + g / 2, y + g * 0.125, g * 0.085, RAHMEN if farbig else SCHWARZ)
     matrix = [list(z) for z in segno.make(inhalt, error="m", micro=False).matrix]
     n = len(matrix)
-    seite = g * 0.72
+    seite = g * 0.64
     modul = seite / n
-    qx, qy = x + (g - seite) / 2, y + (g - seite) / 2
+    qx, qy = x + (g - seite) / 2, y + g * 0.24
     pfad = c.beginPath()
     for z, reihe in enumerate(matrix):
         s = 0
@@ -151,9 +197,14 @@ def vorderseite(c: Canvas, x: float, y: float, g: float, inhalt: str) -> None:
     c.drawPath(pfad, stroke=0, fill=1)
 
 
-def rueckseite(c: Canvas, x: float, y: float, g: float, song: dict) -> None:
-    mitte, innen = x + g / 2, g * 0.84
+def rueckseite(c: Canvas, x: float, y: float, g: float, song: dict, farbig: bool = True) -> None:
+    mitte, innen = x + g / 2, g - 2 * FELD - 5 * mm
     jahr = int(song["jahr"])
+    farbe = HexColor(FARBEN[(jahr // 10) % 10])
+    if farbig:
+        c.setFillColor(farbe)
+        c.roundRect(x + FELD, y + FELD, g - 2 * FELD, g - 2 * FELD, 4 * mm, stroke=0, fill=1)
+    text_farbe, jahr_farbe = (WEISS, WEISS) if farbig else (SCHWARZ, SCHWARZ)
 
     def block(text: str, schrift: str, start: float, oben: float, max_zeilen: int, farbe) -> None:
         """Zentrierter Text, dessen Mitte bei `oben` liegt."""
@@ -165,23 +216,23 @@ def rueckseite(c: Canvas, x: float, y: float, g: float, song: dict) -> None:
         for i, zeile in enumerate(zeilen):
             c.drawCentredString(mitte, basis - i * zeilenhoehe, zeile)
 
-    block(song["interpret"], "KarteFett", 13, y + g * 0.82, 3, SCHWARZ)
-    block(str(jahr), "KarteFett", 46, y + g * 0.50, 1, HexColor(FARBEN[(jahr // 10) % 10]))
-    block(song["titel"], "Karte", 13, y + g * 0.19, 3, SCHWARZ)
+    block(song["interpret"], "KarteFett", 12.5, y + g * 0.79, 3, text_farbe)
+    block(str(jahr), "KarteFett", 46, y + g * 0.505, 1, jahr_farbe)
+    block(song["titel"], "Karte", 12.5, y + g * 0.22, 3, text_farbe)
 
 
-def karten_pdf(ziel: Path, songs: list[dict], layout: Layout, inhalt) -> int:
+def karten_pdf(ziel: Path, songs: list[dict], layout: Layout, inhalt, zeichen=lambda song: "note", farbig: bool = True) -> int:
     """Schreibt das PDF und gibt die Zahl der Blätter zurück. inhalt(song) liefert den QR-Text."""
     c = _leinwand(ziel, "Songkarten")
     seiten = [songs[i:i + layout.je_seite] for i in range(0, len(songs), layout.je_seite)]
     for gruppe in seiten:
         layout.schnittmarken(c)
         for i, song in enumerate(gruppe):
-            vorderseite(c, *layout.platz(i, False), layout.groesse, inhalt(song))
+            vorderseite(c, *layout.platz(i, False), layout.groesse, inhalt(song), zeichen(song), farbig)
         c.showPage()
         c.translate(layout.versatz_x, layout.versatz_y)
         for i, song in enumerate(gruppe):
-            rueckseite(c, *layout.platz(i, True), layout.groesse, song)
+            rueckseite(c, *layout.platz(i, True), layout.groesse, song, farbig)
         c.showPage()
     _sichern(c, ziel)
     return len(seiten)

@@ -1,13 +1,16 @@
 import '@fontsource-variable/bricolage-grotesque/index.css'
 import './style.css'
+import { registerSW } from 'virtual:pwa-register'
 import { leseKarte, type Karte } from './karte'
 import { Scanner } from './scanner'
 import * as spotify from './spotify'
 import { findeVorschau, type Dienst } from './vorschau'
 
+declare const __STAND__: string
+
 type Schirm = 'start' | 'scan' | 'laden' | 'bereit' | 'startet' | 'spielt' | 'pause' | 'kein-ton'
 
-const TESTSONG: Karte = { deezer: '3135553' }
+const TESTSONG: Karte = { itunes: '1748026587' }
 const app = document.querySelector<HTMLElement>('#app')!
 const ton = new Audio()
 ton.preload = 'auto'
@@ -22,7 +25,20 @@ let hinweis = ''
 let erneutLohnt = false
 /** Zählt Karten und Abbrüche mit, damit verspätete Antworten einer alten Karte ins Leere laufen. */
 let lauf = 0
+let neueVersion = false
+/** Hördauer in Sekunden, 0 = alles. */
+let hoerdauer = Number(gemerkt('songkarten.hoerdauer') ?? 0)
+/** Hier begann der laufende Abschnitt. Nach `hoerdauer` Sekunden stoppt der Ton. */
+let abschnitt = 0
 let installieren: (Event & { prompt(): Promise<unknown> }) | null = null
+
+function gemerkt(name: string): string | null {
+  try {
+    return localStorage.getItem(name)
+  } catch {
+    return null
+  }
+}
 
 const installiert = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 const istIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
@@ -39,15 +55,21 @@ function startHtml(): string {
   const an = spotify.spotifyAngemeldet()
   const quelle = an
     ? '<p>Ganze Songs über dein Spotify-Konto</p><button class="leise" data-tu="abmelden">Abmelden</button>'
-    : `<p>30 Sekunden Vorschau je Song</p>${spotify.spotifyVerfuegbar() ? '<button class="leise" data-tu="anmelden">Mit Spotify Premium anmelden</button>' : ''}`
+    : `<p>30 Sekunden Vorschau über iTunes</p>${spotify.spotifyVerfuegbar() ? '<button class="leise" data-tu="anmelden">Mit Spotify Premium anmelden</button>' : ''}`
   const installation = installiert() ? '' : installieren
     ? '<button class="leise" data-tu="installieren">Als App installieren</button>'
     : istIos() ? '<p class="klein">Als App: unten auf „Teilen“ und dann „Zum Home-Bildschirm“ tippen.</p>' : ''
   return `
     <header><h1>Song&shy;karten</h1><p>Karte scannen, zuhören, Jahr raten.</p></header>
+    ${neueVersion ? '<button class="neu" data-tu="aktualisieren">Neue Version da. <b>Jetzt laden</b></button>' : ''}
     <button class="platte" data-tu="scannen" aria-label="Karte scannen"><span class="etikett">Karte<br>scannen</span></button>
     <p class="hinweis" role="status" data-hinweis></p>
-    <footer><div class="quelle">${quelle}</div><button class="leise" data-tu="testsong">Ton testen</button>${installation}</footer>`
+    <footer>
+      <div class="wahl" role="group" aria-label="Hördauer">${[5, 10, 0].map((s) => `<button data-tu="dauer" data-wert="${s}" aria-pressed="${s === hoerdauer}">${s ? `${s} Sek.` : an ? 'Ganz' : '30 Sek.'}</button>`).join('')}</div>
+      <div class="quelle">${quelle}</div>
+      <button class="leise" data-tu="testsong">Ton testen</button>${installation}
+      <p class="stand">Stand ${__STAND__}</p>
+    </footer>`
 }
 
 const scanHtml = `
@@ -111,12 +133,27 @@ async function scannen(): Promise<void> {
 
 function nimmKarte(k: Karte): void {
   stille()
+  abschnitt = 0
   karte = k
   kaputt = new Set()
   hinweis = ''
   ueberSpotify = !!k.spotify && spotify.spotifyAngemeldet()
   if (ueberSpotify) zeige('bereit')
   else void holeVorschau()
+}
+
+/** Wartet kurz, bis genug Ton da ist, damit der Song nicht stockt. iOS lädt erst beim Abspielen, daher die Frist. */
+function vorgeladen(): Promise<void> {
+  if (istIos() || ton.readyState >= 4) return Promise.resolve()
+  return new Promise((ok) => {
+    const ende = () => {
+      clearTimeout(uhr)
+      for (const e of ['canplaythrough', 'error']) ton.removeEventListener(e, ende)
+      ok()
+    }
+    const uhr = setTimeout(ende, 2500)
+    for (const e of ['canplaythrough', 'error']) ton.addEventListener(e, ende)
+  })
 }
 
 async function holeVorschau(): Promise<void> {
@@ -129,6 +166,8 @@ async function holeVorschau(): Promise<void> {
   if (s.url) {
     ton.src = s.url
     ton.load()
+    await vorgeladen()
+    if (meiner !== lauf) return
     zeige('bereit')
     return
   }
@@ -139,6 +178,9 @@ async function holeVorschau(): Promise<void> {
   zeige('kein-ton')
 }
 
+/** Position, an der die Hördauer abgelaufen ist. 0 = nicht abgelaufen. */
+let zeitUm = 0
+
 /** Läuft direkt im Klick. Vor ton.play() darf nichts abgewartet werden, sonst blockiert iOS den Ton. */
 async function play(): Promise<void> {
   const meiner = lauf
@@ -148,6 +190,8 @@ async function play(): Promise<void> {
     return zeige('pause')
   }
   const weiter = schirm === 'pause'
+  if (weiter && zeitUm) abschnitt = zeitUm
+  zeitUm = 0
   hinweis = ''
   if (ueberSpotify) {
     spotify.aktivieren()
@@ -173,7 +217,7 @@ async function play(): Promise<void> {
     }
     return
   }
-  if (ton.ended) ton.currentTime = 0
+  if (ton.ended) abschnitt = ton.currentTime = 0
   const start = ton.play()
   zeige('startet')
   neutralerSperrbildschirm()
@@ -209,13 +253,26 @@ function zurStartseite(): void {
 }
 
 let lichtAn = false
-const aktionen: Record<string, () => unknown> = {
+const aktionen: Record<string, (knopf: HTMLButtonElement) => unknown> = {
+  aktualisieren: () => {
+    void ladeNeueVersion(true)
+    // Beim allerersten Besuch ist die neue Version schon aktiv, dann fehlt nur das Neuladen.
+    setTimeout(() => location.reload(), 2000)
+  },
+  dauer: (knopf) => {
+    hoerdauer = Number(knopf.dataset.wert)
+    try {
+      localStorage.setItem('songkarten.hoerdauer', String(hoerdauer))
+    } catch { /* privater Modus: gilt dann nur bis zum Schließen */ }
+    zeige('start')
+  },
   scannen,
   play,
   start: zurStartseite,
   testsong: () => nimmKarte(TESTSONG),
   erneut: () => nimmKarte(karte!),
   anfang: () => {
+    abschnitt = zeitUm = 0
     if (ueberSpotify) void spotify.zumAnfang()
     else ton.currentTime = 0
     if (schirm === 'pause') return play()
@@ -226,8 +283,8 @@ const aktionen: Record<string, () => unknown> = {
   installieren: async () => { await installieren?.prompt(); installieren = null; zeige('start') },
 }
 app.addEventListener('click', (e) => {
-  const tu = (e.target as Element).closest<HTMLButtonElement>('button[data-tu]')?.dataset.tu
-  if (tu) void aktionen[tu]?.()
+  const knopf = (e.target as Element).closest<HTMLButtonElement>('button[data-tu]')
+  if (knopf) void aktionen[knopf.dataset.tu!]?.(knopf)
 })
 
 ton.addEventListener('ended', () => {
@@ -235,21 +292,33 @@ ton.addEventListener('ended', () => {
   hinweis = 'Vorschau zu Ende.'
   zeige('pause')
 })
+ton.addEventListener('waiting', () => { if (schirm === 'spielt' && !ueberSpotify) meldung('Ton lädt nach …') })
+ton.addEventListener('playing', () => { if (schirm === 'spielt' && hinweis === 'Ton lädt nach …') meldung('') })
 // Anrufe oder Kopfhörer können den Ton von außen anhalten.
 ton.addEventListener('pause', () => { if (schirm === 'spielt' && !ueberSpotify && !ton.ended) zeige('pause') })
 
 setInterval(async () => {
   if (schirm !== 'spielt') return
-  let anteil = ton.duration ? ton.currentTime / ton.duration : 0
+  let [sekunden, dauer] = [ton.currentTime, ton.duration || 0]
   if (ueberSpotify) {
     const meiner = lauf
     const z = await spotify.stand()
     if (!z || meiner !== lauf || (schirm as Schirm) !== 'spielt') return
     if (!z.laeuft) return zeige('pause')
-    anteil = z.anteil
+    ;({ sekunden, dauer } = z)
   }
+  if (hoerdauer && sekunden - abschnitt >= hoerdauer) {
+    zeitUm = sekunden
+    hinweis = `Zeit um! „Weiter“ spielt noch ${hoerdauer} Sekunden.`
+    // Erst den Schirm wechseln: Sonst hält der Pause-Lauscher das für eine Unterbrechung von außen.
+    zeige('pause')
+    if (ueberSpotify) void spotify.pausieren()
+    else ton.pause()
+    return
+  }
+  const anteil = hoerdauer ? (sekunden - abschnitt) / hoerdauer : dauer ? sekunden / dauer : 0
   app.querySelector<SVGCircleElement>('.fortschritt circle')?.style.setProperty('stroke-dashoffset', String(100 - anteil * 100))
-}, 400)
+}, 150)
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && schirm === 'scan') zurStartseite()
@@ -258,6 +327,19 @@ window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault()
   installieren = e as typeof installieren
   if (schirm === 'start') zeige('start')
+})
+
+const ladeNeueVersion = registerSW({
+  onNeedRefresh() {
+    neueVersion = true
+    if (schirm === 'start') zeige('start')
+  },
+  onRegisteredSW(_adresse, anmeldung) {
+    // Installierte Apps bleiben oft tagelang offen. Darum bei jeder Rückkehr nach Neuem schauen.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && navigator.onLine) void anmeldung?.update().catch(() => {})
+    })
+  },
 })
 
 /** Karten lassen sich auch mit der normalen Handykamera scannen. Dann steht die Karte in der Adresse. */

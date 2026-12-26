@@ -6,7 +6,7 @@ import type { Karte } from './karte'
  * Deezer und iTunes erlauben normale Browser-Abfragen (CORS) nicht oder nur unzuverlässig.
  * Beide bieten offiziell JSONP an: Die Antwort kommt als kleines Skript.
  */
-function jsonp<T>(url: string, fristMs = 7000): Promise<T> {
+function jsonp<T>(url: string, fristMs = 6000): Promise<T> {
   return new Promise((ok, fehler) => {
     const name = `__sk_${Math.random().toString(36).slice(2)}`
     const fenster = window as unknown as Record<string, unknown>
@@ -82,17 +82,37 @@ export async function findeVorschau(karte: Karte, ohne: ReadonlySet<Dienst> = ne
     }
     if (!lied) return { gestoert: false, unbekannt: true }
   }
-  for (const dienst of ['deezer', 'itunes'] as const) {
-    const id = karte[dienst]
-    if (!(id || lied) || ohne.has(dienst)) continue
-    try {
-      const url = await (lied
-        ? (dienst === 'deezer' ? deezerSuche(lied) : itunesSuche(lied))
-        : (dienst === 'deezer' ? deezer(id!) : itunes(id!)))
-      if (url?.startsWith('https://')) return { url, dienst, gestoert }
-    } catch {
-      gestoert = true
-    }
+  const frage = (dienst: Dienst): Promise<string | undefined> => {
+    if (lied) return dienst === 'deezer' ? deezerSuche(lied) : itunesSuche(lied)
+    return dienst === 'deezer' ? deezer(karte.deezer!) : itunes(karte.itunes!)
   }
-  return { gestoert }
+  // iTunes zuerst: Deezers öffentlicher Zugang endet im Januar 2027 und hilft bis dahin nur aus.
+  const dienste = (['itunes', 'deezer'] as const).filter((d) => (lied || karte[d]) && !ohne.has(d))
+  return new Promise((fertig) => {
+    let offen = 0
+    let naechster = 0
+    let gefunden = false
+    let uhr: ReturnType<typeof setTimeout> | undefined
+    const starte = () => {
+      clearTimeout(uhr)
+      if (gefunden) return
+      const dienst = dienste[naechster++]
+      if (!dienst) {
+        if (!offen) fertig({ gestoert })
+        return
+      }
+      offen++
+      // Trödelt ein Dienst, läuft der nächste schon mit. Wer zuerst Ton liefert, gewinnt.
+      uhr = setTimeout(starte, 2000)
+      frage(dienst).then(
+        (url) => {
+          if (!url?.startsWith('https://')) return
+          gefunden = true
+          fertig({ url, dienst, gestoert })
+        },
+        () => { gestoert = true },
+      ).finally(() => { offen--; starte() })
+    }
+    starte()
+  })
 }

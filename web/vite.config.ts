@@ -7,11 +7,12 @@ const base = `${(process.env.BASE_PATH ?? '').replace(/\/$/, '')}/`
 export default defineConfig({
   base,
   build: { target: 'es2022' },
+  define: { __STAND__: JSON.stringify(new Date().toISOString().slice(0, 10).split('-').reverse().join('.')) },
   plugins: [
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['apple-touch-icon.png', 'favicon.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2,wasm}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2,wasm,json}'] },
       manifest: {
         name: 'Songkarten',
         short_name: 'Songkarten',

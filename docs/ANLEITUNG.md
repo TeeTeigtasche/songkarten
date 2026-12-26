@@ -58,6 +58,10 @@ Deine Änderungen bleiben erhalten, wenn du später neue Songs holst. Schließe 
 python karten.py pdf
 ```
 
+### Aussehen der Karten
+
+Es entstehen immer zwei Dateien: `karten.pdf` mit farbigen Rückseiten und `karten_schlicht.pdf` ganz in Schwarz-Weiß. Drucke nur eine davon. In `config.toml` legst du unter `[symbole]` fest, welcher Kartensatz welches Symbol bekommt. Gib alten und neuen Songs dasselbe Symbol, sonst verrät es etwas über das Jahr.
+
 ## 6. Drucken
 
 1. Drucke zuerst `python karten.py testseite`: beidseitig, **Tatsächliche Größe / 100 %**, **an der langen Kante spiegeln**.
@@ -65,7 +69,7 @@ python karten.py pdf
    - Falsche Zahlen übereinander: `duplex = "kurze_kante"` in `config.toml` probieren.
    - Kreuze verschoben: Versatz messen und bei `versatz_x_mm` / `versatz_y_mm` eintragen.
 3. Drucke dann **ein** Blatt `karten.pdf` und scanne alle zwölf Karten, bevor du den Rest druckst.
-4. Nimm Papier ab etwa 200 g/m², sonst scheint das Jahr durch. **Matte** Laminierfolie spiegelt beim Scannen weniger.
+4. Nimm Papier ab etwa 200 g/m², sonst scheinen Jahr und Farbe durch. **Matte** Laminierfolie spiegelt beim Scannen weniger.
 5. Schneidest du nach dem Laminieren, sind die Kanten offen. Haltbarer: erst schneiden, dann mit Abstand laminieren und mit 2–3 mm Folienrand ausschneiden.
 
 ## Offizielle Hitster-Karten scannen

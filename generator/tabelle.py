@@ -11,7 +11,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 SPALTEN = {  # Schlüssel: (Überschrift, Breite)
     "drucken": ("Drucken", 10), "titel": ("Titel", 38), "interpret": ("Interpret", 30), "jahr": ("Jahr", 8),
     "pruefen": ("Bitte prüfen", 58), "jahr_quelle": ("Jahr-Quelle", 14), "playlist": ("Playlist", 10),
-    "spotify_id": ("Spotify-ID", 26), "deezer_id": ("Deezer-ID", 14), "itunes_id": ("iTunes-ID", 14),
+    "spotify_id": ("Spotify-ID", 26), "itunes_id": ("iTunes-ID", 14),
     "isrc": ("ISRC", 16), "dauer_ms": ("Dauer (ms)", 11), "album_datum": ("Spotify-Datum", 14),
     "sampler": ("Sampler", 9), "abgeglichen": ("Abgeglichen", 12),
 }

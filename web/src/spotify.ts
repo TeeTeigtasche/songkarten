@@ -192,7 +192,7 @@ export async function spiele(id: string): Promise<void> {
 export const pausieren = () => player?.pause().catch(() => {}) ?? Promise.resolve()
 export const fortsetzen = () => player?.resume().catch(() => {}) ?? Promise.resolve()
 export const zumAnfang = () => player?.seek(0).catch(() => {}) ?? Promise.resolve()
-export async function stand(): Promise<{ laeuft: boolean; anteil: number } | null> {
+export async function stand(): Promise<{ laeuft: boolean; sekunden: number; dauer: number } | null> {
   const z = await player?.getCurrentState()
-  return z ? { laeuft: !z.paused, anteil: z.duration ? z.position / z.duration : 0 } : null
+  return z ? { laeuft: !z.paused, sekunden: z.position / 1000, dauer: z.duration / 1000 } : null
 }

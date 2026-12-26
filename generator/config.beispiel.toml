@@ -36,3 +36,10 @@ versatz_x_mm = 0.0
 versatz_y_mm = 0.0
 # Eigene Schrift, z. B. für japanische Titel: "C:/Windows/Fonts/YuGothB.ttc"
 schrift = ""
+
+# Kleines Symbol auf der Vorderseite, damit sich Kartensätze trennen lassen.
+# Links steht der Name aus der Spalte "Playlist" (* = beliebig), rechts eins von:
+# note, kreuz, stern, herz, krone, blitz. Ohne Treffer: note.
+# Tipp: Gib alten und neuen Songs dasselbe Symbol, sonst verrät es etwas über das Jahr.
+[symbole]
+"christliche*" = "kreuz"

@@ -5,7 +5,7 @@
     python karten.py import      Exporte aus dem Ordner "playlists" (CSV/ZIP) -> songs.xlsx
     python karten.py holen       Playlists über die Spotify-API (braucht Premium) lesen und Songs abgleichen -> songs.xlsx
     python karten.py abgleich    nur songs.xlsx ergänzen (auch für selbst eingetragene Songs)
-    python karten.py pdf         songs.xlsx -> karten.pdf
+    python karten.py pdf         songs.xlsx -> karten.pdf (farbig) und karten_schlicht.pdf (schwarz-weiß)
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import argparse
 import re
 import sys
 import tomllib
+from fnmatch import fnmatch
 from pathlib import Path
 
 from reportlab.lib.units import mm
@@ -20,8 +21,8 @@ from reportlab.lib.units import mm
 import tabelle
 from abgleich import jahr_aus, jahr_bestimmen, normal, titel_saeubern
 from importieren import ImportFehler, dateien, lies_csv
-from pdf import Layout, PdfFehler, fehlende_zeichen, karten_pdf, schriften_laden, test_pdf
-from quellen import Deezer, ITunes, MusicBrainz, QuelleGestoert
+from pdf import SYMBOLE, Layout, PdfFehler, fehlende_zeichen, karten_pdf, schriften_laden, test_pdf
+from quellen import ITunes, MusicBrainz, QuelleGestoert
 from spotify import Spotify, SpotifyFehler
 
 ORDNER = Path(__file__).resolve().parent
@@ -44,8 +45,8 @@ def einstellungen() -> dict:
 
 
 def qr_text(song: dict, app_url: str) -> str:
-    """Kartenformat K1: K1.<Spotify-ID>.<Deezer-ID>.<iTunes-ID>, '-' für fehlt."""
-    ids = [song.get(k) or "-" for k in ("spotify_id", "deezer_id", "itunes_id")]
+    """Kartenformat K1: K1.<Spotify-ID>.-.<iTunes-ID>, '-' für fehlt. Der mittlere Platz war für Deezer."""
+    ids = [song.get("spotify_id") or "-", "-", song.get("itunes_id") or "-"]
     if not re.fullmatch(r"[A-Za-z0-9]{22}|-", ids[0]) or not all(re.fullmatch(r"\d+|-", i) for i in ids[1:]):
         raise Abbruch(f"Ungültige ID bei „{song['titel']}“: {ids}")
     kern = "K1." + ".".join(ids)
@@ -57,6 +58,14 @@ def layout_aus(cfg: dict) -> Layout:
     schriften_laden(k.get("schrift", ""))
     return Layout(k.get("groesse_mm", 60) * mm, k.get("abstand_mm", 0) * mm, k.get("duplex", "lange_kante"),
                   k.get("versatz_x_mm", 0) * mm, k.get("versatz_y_mm", 0) * mm)
+
+
+def symbol_fuer(cfg: dict):
+    """Symbol je Kartensatz. Die Muster in [symbole] gelten für die Spalte „Playlist“."""
+    muster = cfg.get("symbole", {"christliche*": "kreuz"})
+    if falsch := set(muster.values()) - set(SYMBOLE):
+        raise Abbruch(f"Unbekanntes Symbol in config.toml: {', '.join(falsch)}. Möglich sind: {', '.join(SYMBOLE)}")
+    return lambda song: next((z for m, z in muster.items() if fnmatch(song["playlist"].casefold(), m.casefold())), "note")
 
 
 def schluessel(song: dict) -> str:
@@ -86,7 +95,7 @@ def zusammenfuehren(alt: list[dict], neu: list[dict], playlist: str) -> tuple[in
     return anzahl, doppelt
 
 
-def ergaenzen(song: dict, deezer: Deezer, itunes: ITunes, mb: MusicBrainz | None, mit_login: bool = False) -> None:
+def ergaenzen(song: dict, itunes: ITunes, mb: MusicBrainz | None, mit_login: bool = False) -> None:
     """Fehlende IDs und Jahr nachtragen. Von Hand gesetzte Werte haben Vorrang."""
     interpret = song["interpret"].split(",")[0].strip()
     dauer = int(song["dauer_ms"]) if song["dauer_ms"].isdigit() else 0
@@ -102,9 +111,6 @@ def ergaenzen(song: dict, deezer: Deezer, itunes: ITunes, mb: MusicBrainz | None
 
     # Fehlt das Jahr noch, auch bei bekannter ID erneut fragen: Die Jahre der Dienste zählen beim Vergleich mit.
     ohne_jahr = not song["jahr"]
-    d = None if song["deezer_id"] and not ohne_jahr else frage("Deezer", lambda: deezer.finde(song["titel"], interpret, dauer, song["isrc"]))
-    if d:
-        song["deezer_id"], jahre["Deezer"] = song["deezer_id"] or d.id, d.jahr
     i = None if song["itunes_id"] and not ohne_jahr else frage("iTunes", lambda: itunes.finde(song["titel"], interpret, dauer))
     if i:
         song["itunes_id"], jahre["iTunes"] = song["itunes_id"] or i.id, i.jahr
@@ -118,9 +124,12 @@ def ergaenzen(song: dict, deezer: Deezer, itunes: ITunes, mb: MusicBrainz | None
     else:
         # Jahr war vorgegeben. Nennt ein Dienst ein früheres, stimmt vermutlich die Vorgabe nicht.
         frueher = {q: j for q, j in jahre.items() if j and song["jahr"].isdigit() and j < int(song["jahr"])}
-        if frueher:
+        if not i:
+            # Keine neue Abfrage in diesem Lauf: frühere Hinweise zum Jahr behalten.
+            gruende = [g for g in song["pruefen"].split("; ") if g.startswith(("Jahr ", "früheres Jahr"))]
+        elif frueher:
             gruende.append("früheres Jahr gefunden: " + ", ".join(f"{q} {j}" for q, j in frueher.items()))
-    if not (song["deezer_id"] or song["itunes_id"]):
+    if not song["itunes_id"] and "iTunes" not in offen:
         gruende.append("keine Vorschau gefunden, läuft nur mit Spotify-Login" if song["spotify_id"] and mit_login
                        else "kein Ton: keine Vorschau gefunden")
     if offen:
@@ -135,7 +144,11 @@ def ergaenzen(song: dict, deezer: Deezer, itunes: ITunes, mb: MusicBrainz | None
 def abgleichen(songs: list[dict], cfg: dict) -> None:
     suche = cfg.get("suche", {})
     agent = f"Songkarten/0.1 ({suche.get('kontakt') or 'privates Bastelprojekt'})"
-    dienste = Deezer(agent), ITunes(agent, suche.get("land", "DE")), MusicBrainz(agent) if suche.get("musicbrainz", True) else None
+    dienste = ITunes(agent, suche.get("land", "DE")), MusicBrainz(agent) if suche.get("musicbrainz", True) else None
+    for s in songs:
+        # Ältere Listen: Songs, die nur eine Deezer-ID haben, noch einmal bei iTunes suchen.
+        if s["abgeglichen"] and not s["itunes_id"] and "kein Ton" not in s["pruefen"]:
+            s["abgeglichen"] = ""
     zeilen = [s for s in songs if not s["abgeglichen"]]
     if not zeilen:
         print("Alle Songs sind schon abgeglichen.")
@@ -212,15 +225,17 @@ def befehl_pdf(cfg: dict, songs: list[dict] | None = None, name: str = "karten.p
             continue
         if not jahr_aus(s["jahr"]):
             ausgelassen.append((s, "Jahr fehlt"))
-        elif not (s["deezer_id"] or s["itunes_id"] or (mit_login and s["spotify_id"])):
+        elif not (s["itunes_id"] or (mit_login and s["spotify_id"])):
             ausgelassen.append((s, "keine Vorschau vorhanden"))
         else:
             druck.append(s)
     if not druck:
         raise Abbruch("Keine druckbaren Songs gefunden.")
     AUSGABE.mkdir(exist_ok=True)
-    blaetter = karten_pdf(AUSGABE / name, druck, layout, lambda s: qr_text(s, url))
-    print(f"{AUSGABE / name}: {len(druck)} Karten auf {blaetter} Blättern.")
+    schlicht = name.replace(".pdf", "_schlicht.pdf")
+    for datei, farbig in ((name, True), (schlicht, False)):
+        blaetter = karten_pdf(AUSGABE / datei, druck, layout, lambda s: qr_text(s, url), symbol_fuer(cfg), farbig)
+        print(f"{AUSGABE / datei}: {len(druck)} Karten auf {blaetter} Blättern, {'farbig' if farbig else 'schwarz-weiß'}.")
     for s, grund in ausgelassen:
         print(f"  Ausgelassen: {s['interpret']} – {s['titel']} ({grund})")
     for s in druck:
@@ -239,15 +254,16 @@ def befehl_testseite(cfg: dict) -> None:
 
 def befehl_demo(cfg: dict) -> None:
     # Nur Karte 1 ist ein echter Song. Die übrigen zeigen das Layout und melden in der App „kein Ton“.
-    beispiele = [("One More Time", "Daft Punk", 2000, "3135553")] + [
+    beispiele = [("Gratitude", "Brandon Lake", 2020, "1748026587")] + [
         (t, i, j, "1") for t, i, j in [
             ("Beispielsong", "Die Platzhalter", 1964), ("Ein ziemlich langer Songtitel, der über mehrere Zeilen läuft",
              "Beispielorchester feat. Sängerin & Band", 1973), ("Kurz", "Ä Ö Ü ß", 1981), ("7/11", "Testfall", 1989),
             ("Пример", "Ελληνικά", 1992), ("Demo Sieben", "Band Sieben", 1999), ("Demo Acht", "Band Acht", 2003),
             ("Demo Neun", "Band Neun", 2008), ("Demo Zehn", "Band Zehn", 2012), ("Demo Elf", "Band Elf", 2017),
             ("Demo Zwölf", "Band Zwölf", 2021), ("Demo Dreizehn", "Band Dreizehn", 2024), ("Demo Vierzehn", "Band Vierzehn", 1958)]]
-    befehl_pdf(cfg, [{**{k: "" for k in tabelle.SPALTEN}, "titel": t, "interpret": i, "jahr": str(j), "deezer_id": d}
-                     for t, i, j, d in beispiele], "demo.pdf")
+    befehl_pdf(cfg, [{**{k: "" for k in tabelle.SPALTEN}, "titel": t, "interpret": i, "jahr": str(j), "itunes_id": d,
+                      "playlist": "christliche" if n % 2 else ""}
+                     for n, (t, i, j, d) in enumerate(beispiele)], "demo.pdf")
 
 
 def main() -> int:
@@ -255,7 +271,7 @@ def main() -> int:
                "abgleich": befehl_abgleich, "pdf": befehl_pdf}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("befehl", choices=befehle)
-    p.add_argument("--ohne-musicbrainz", action="store_true", help="Jahre nur aus Spotify, Deezer und iTunes")
+    p.add_argument("--ohne-musicbrainz", action="store_true", help="Jahre nur aus Spotify und iTunes")
     argumente = p.parse_args()
     wahl = argumente.befehl
     try:
