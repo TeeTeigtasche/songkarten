@@ -1,0 +1,69 @@
+:root {
+  --nacht: #14302b;
+  --rille: #0c1f1b;
+  --papier: #f4ead5;
+  --signal: #ff7a45;
+  --moos: #9dbfae;
+  color-scheme: dark;
+  font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--nacht); color: var(--papier); overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+#app {
+  min-height: 100dvh; max-width: 30rem; margin: 0 auto;
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1rem; text-align: center;
+}
+p { margin: 0; line-height: 1.4; }
+h1 { margin: 0 0 .25rem; font-size: clamp(2.6rem, 14vw, 4rem); line-height: .95; font-weight: 800; letter-spacing: -.03em; hyphens: manual; }
+header { padding-top: .75rem; }
+header p { color: var(--moos); font-size: 1.1rem; }
+header.schmal p { color: var(--papier); font-size: 1.8rem; font-weight: 700; }
+
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid var(--papier); outline-offset: 3px; }
+
+.platte {
+  position: relative; flex: none; width: min(78vw, 46dvh, 22rem); aspect-ratio: 1; padding: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  background: repeating-radial-gradient(circle, var(--rille) 0 5px, #17362f 5px 6px);
+  box-shadow: 0 0 0 1px #2c5349, 0 1.2rem 3rem #0006;
+}
+.platte::before {
+  content: ''; position: absolute; inset: 2%; border-radius: 50%;
+  background: conic-gradient(from 20deg, #fff0 0 8%, #ffffff1f 13%, #fff0 18% 50%, #fff0 58%, #ffffff1f 63%, #fff0 68%);
+}
+.etikett {
+  position: relative; width: 52%; aspect-ratio: 1; border-radius: 50%; padding: .5rem;
+  display: grid; place-items: center; background: var(--signal); color: #2a0f04;
+  font-size: clamp(1.15rem, 5.6vw, 1.6rem); font-weight: 800; line-height: 1.05;
+}
+.platte:active .etikett { scale: .96; }
+.platte:disabled { cursor: default; }
+.platte:disabled .etikett { background: var(--moos); color: var(--rille); font-size: 1.1rem; }
+[data-schirm='spielt'] .platte::before { animation: drehen 1.8s linear infinite; }
+[data-schirm='bereit'] .etikett { animation: puls 1.4s ease-in-out infinite; font-size: 2rem; }
+@keyframes drehen { to { rotate: 1turn; } }
+@keyframes puls { 50% { scale: 1.06; } }
+@media (prefers-reduced-motion: reduce) { .platte::before, .etikett { animation: none !important; } }
+
+.fortschritt { position: absolute; inset: -3%; rotate: -90deg; pointer-events: none; }
+.fortschritt circle { fill: none; stroke: var(--signal); stroke-width: 1.6; stroke-dasharray: 100 200; stroke-dashoffset: 101; }
+
+.hinweis { min-height: 2.8em; max-width: 24rem; font-size: 1.05rem; display: grid; place-items: center; }
+footer { width: 100%; display: flex; flex-direction: column; align-items: center; gap: .35rem; }
+.quelle p, .klein { color: var(--moos); }
+.klein { font-size: .95rem; }
+.leise { min-height: 44px; padding: .4rem .9rem; text-decoration: underline; text-underline-offset: .25em; text-decoration-thickness: 1px; }
+.reihe { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: .6rem; }
+.reihe .leise { flex-basis: 100%; }
+.knopf { min-height: 52px; padding: .6rem 1.3rem; border-radius: 999px; border: 2px solid var(--papier); font-weight: 700; }
+.knopf.voll { background: var(--papier); color: var(--rille); }
+[hidden] { display: none !important; }
+
+.kamera { position: relative; flex: 1; width: 100%; border-radius: 1.25rem; overflow: hidden; background: #000; min-height: 50dvh; }
+.kamera video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rahmen { position: absolute; left: 50%; top: 50%; width: min(70%, 45dvh); aspect-ratio: 1; translate: -50% -50%; border: 4px solid var(--signal); border-radius: 1.25rem; box-shadow: 0 0 0 100vmax #0006; }
+
+@media (max-height: 560px) { h1 { font-size: 2.2rem; } .hinweis { min-height: 1.4em; } }

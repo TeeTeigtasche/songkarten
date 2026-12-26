@@ -1,0 +1,80 @@
+# Anleitung
+
+Arbeite die Schritte in dieser Reihenfolge ab. Drucke erst, wenn der Handytest (Schritt 2) klappt.
+
+## 1. Web-App online stellen
+
+Folge [GITHUB.md](GITHUB.md). Danach liegt deine App unter `https://DEINNAME.github.io/songkarten/`.
+
+## 2. Auf dem Handy testen
+
+1. Öffne die Adresse und tippe auf **Ton testen**, dann auf **Play**. Jetzt sollte Musik laufen.
+2. Teste das auf Android **und** auf einem iPhone.
+3. Sobald der Generator eingerichtet ist (Schritt 3): Erzeuge am PC mit `python karten.py demo` die Datei `ausgabe/demo.pdf`, zeige sie am Bildschirm an und scanne die Karte **oben links**. Die übrigen Demokarten melden absichtlich „keinen Ton“.
+4. Zum Installieren: Android bietet „Als App installieren“ an. Auf dem iPhone in Safari „Teilen“ und dann „Zum Home-Bildschirm“.
+
+## 3. Generator einrichten (Windows, Anaconda Prompt)
+
+```
+cd PFAD\zu\songkarten\generator
+pip install -r requirements.txt
+copy config.beispiel.toml config.toml
+```
+
+Trage in `config.toml` unter `[app]` deine App-Adresse und unter `[suche]` einen Kontakt ein.
+
+## 4. Spotify verbinden (zum Lesen der Playlists)
+
+Lies vorher im Plan den Abschnitt „Spotify verbietet Spiele“.
+
+1. Lege auf https://developer.spotify.com/dashboard eine App an. Dein Konto braucht Premium.
+2. Trage als **Redirect URI** genau das ein: `http://127.0.0.1:8888/callback`
+3. Wähle als API **Web API**.
+4. Kopiere die **Client ID** in `config.toml`. Das Client Secret brauchst du nirgends.
+5. Trage deine Playlist-Links in `config.toml` ein.
+
+**Ohne Spotify-API geht es auch:** Lege `songs.xlsx` mit den Spalten `Titel`, `Interpret` und `Jahr` (darf leer sein) an und starte `python karten.py abgleich`.
+
+## 5. Karten erstellen
+
+```
+python karten.py holen
+```
+
+Das dauert etwa 4 Sekunden pro Song. Mit Strg+C kannst du unterbrechen, `python karten.py abgleich` macht später weiter.
+
+Öffne danach `songs.xlsx`:
+
+- **Rot:** Jahr oder Vorschau fehlt. Diese Songs werden nicht gedruckt.
+- **Gelb:** Bitte kurz prüfen, der Grund steht in der Spalte „Bitte prüfen“.
+- Bei Covern steht das Jahr des Covers, nicht das des Originals.
+- Titel, Interpret und Jahr kannst du frei ändern. Mit „nein“ in „Drucken“ lässt du einen Song weg.
+
+Deine Änderungen bleiben erhalten, wenn du später neue Songs holst. Schließe Excel, bevor du weitermachst:
+
+```
+python karten.py pdf
+```
+
+## 6. Drucken
+
+1. Drucke zuerst `python karten.py testseite`: beidseitig, **Tatsächliche Größe / 100 %**, **an der langen Kante spiegeln**.
+2. Halte das Blatt gegen das Licht. Die Zahlen müssen aufeinanderliegen.
+   - Falsche Zahlen übereinander: `duplex = "kurze_kante"` in `config.toml` probieren.
+   - Kreuze verschoben: Versatz messen und bei `versatz_x_mm` / `versatz_y_mm` eintragen.
+3. Drucke dann **ein** Blatt `karten.pdf` und scanne alle zwölf Karten, bevor du den Rest druckst.
+4. Nimm Papier ab etwa 200 g/m², sonst scheint das Jahr durch. **Matte** Laminierfolie spiegelt beim Scannen weniger.
+5. Schneidest du nach dem Laminieren, sind die Kanten offen. Haltbarer: erst schneiden, dann mit Abstand laminieren und mit 2–3 mm Folienrand ausschneiden.
+
+## 7. Später: ganze Songs mit Spotify Premium
+
+Das ist vorerst ausgeschaltet. Deine gedruckten Karten funktionieren später auch damit.
+
+1. Trage im Spotify-Dashboard zusätzlich die Redirect URI `https://DEINNAME.github.io/songkarten/` ein (mit Schrägstrich am Ende), wähle das **Web Playback SDK** dazu und setze in `config.toml` `spotify_login = true`.
+2. Trage die Client ID in `web/src/config.ts` bei `spotifyClientId` ein und lade die Änderung zu GitHub hoch.
+3. Trage Freunde im Spotify-Dashboard unter **User Management** mit ihrer Spotify-E-Mail ein (höchstens fünf). Alle brauchen Premium.
+4. Alle anderen spielen ohne Anmeldung mit der 30-Sekunden-Vorschau.
+
+## Am PC weiterentwickeln (optional)
+
+Node.js 22 installieren, dann in `web`: `npm install` und `npm run dev`. Öffne `http://127.0.0.1:5173/`, nicht `localhost`. Für den Spotify-Login am PC gehört auch diese Adresse in die Redirect URIs.

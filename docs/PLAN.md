@@ -1,0 +1,145 @@
+# Songkarten: Architektur und Projektplan
+
+Stand: 26. Dezember 2026
+
+## Kurzfassung
+
+- **Machbar ohne Server und ohne laufende Kosten:** ja. Einzige Ausnahme ist Spotify Premium, das der Besitzer der Client-ID haben muss.
+- **Größtes Risiko:** Spotifys Regeln, nicht die Technik. Sie verbieten Spiele ausdrücklich.
+- **Tragende Tonquelle ist deshalb die 30-Sekunden-Vorschau.** Spotify ist ein abschaltbarer Zusatz.
+- **Zweites Risiko:** falsche Jahreszahlen durch Remaster und Sampler. Deshalb gibt es vor dem Druck eine Prüfliste.
+
+## 1. Architektur
+
+```
+Playlists --> Generator (PC) --> songs.xlsx --> karten.pdf --> gedruckte Karte
+              gleicht ab mit     du prüfst                         |
+              Deezer, iTunes,                                      | QR: nur IDs
+              MusicBrainz                                          v
+                                       Web-App (GitHub Pages) scannt und spielt
+                                       1. Spotify, falls angemeldet
+                                       2. Deezer-Vorschau
+                                       3. iTunes-Vorschau
+```
+
+Die schwierige Zuordnung passiert **einmal am PC**, nicht beim Spielen. Die App muss nichts suchen, sondern nur eine ID abspielen. Fehler siehst du so vor dem Druck.
+
+### Technik
+
+| Bereich | Wahl | Warum |
+|---|---|---|
+| Web-App | Vite + TypeScript, ohne React | Wenige Bildschirme, kleiner Code, schneller Start |
+| QR-Scanner | `barcode-detector` (ZXing) statt `html5-qrcode` | `html5-qrcode` wird laut Projektseite nicht mehr gepflegt |
+| PWA | `vite-plugin-pwa` | Übernimmt den `base`-Pfad für Manifest und Service Worker |
+| Veröffentlichung | GitHub Actions | Setzt `/<repo-name>/` automatisch, Node.js auf dem PC ist unnötig |
+| PDF | `reportlab`, QR mit `segno` | Vektorgrafik, scharf in jeder Größe |
+| Prüfliste | Excel mit `openpyxl` | Leicht zu korrigieren, „7/11“ bleibt Text statt Datum |
+
+### Format im QR-Code
+
+```
+https://deinname.github.io/songkarten/#K1.<Spotify-ID>.<Deezer-ID>.<iTunes-ID>
+```
+
+- `K1` ist die Versionsnummer. So bleiben alte Karten lesbar, wenn sich das Format ändert.
+- Fehlende IDs sind `-`.
+- Titel, Interpret und Jahr stehen bewusst **nicht** drin, sonst spoilert jede normale Kamera-App.
+- Als Link funktioniert die Karte auch mit der normalen Handykamera. Der Teil hinter `#` geht nicht an den Server.
+- Der Scanner in der App beachtet nur den Teil ab `K1`. Zieht die App um, bleiben gedruckte Karten dort nutzbar.
+
+### Duplex-Druck
+
+Beim Wenden an der langen Kante tauschen links und rechts. Karte 1 liegt vorne oben links und hinten oben **rechts**. Das gilt auch für nicht volle Blätter. Schnittmarken liegen nur im Blattrand. Wendeart und Versatz sind einstellbar.
+
+## 2. Grenzen und Fallstricke
+
+### Spotify verbietet Spiele
+
+Die [Entwicklerregeln](https://developer.spotify.com/personal/documentation/policy.md) untersagen Spiele einschließlich Musikquiz (Abschnitt III.2). Eine Ausnahme für private Projekte steht dort nicht. Außerdem untersagt III.5 die Verbindung mit Inhalten anderer Dienste, und II.5 verlangt, beim Abspielen Cover und Titel anzuzeigen. Genau das darf ein Ratespiel nicht.
+
+**Folge:** Ein Login mit Spotify wäre ein Regelverstoß, auch im Freundeskreis. Spotify könnte die Client-ID sperren. Auch das Auslesen der Playlists für die Karten zählt nach einer [Antwort in Spotifys Community-Forum](https://community.spotify.com/t5/Spotify-for-Developers/Clarification-policy-trivia-games/m-p/6317138/highlight/true) dazu. Der Login ist deshalb ausgeschaltet, bis du ihn selbst einschaltest. Diese Entscheidung liegt bei dir. Das ist keine Rechtsberatung.
+
+### Spotify: technische Grenzen
+
+- **Höchstens fünf Freunde.** Seit dem 8. Dezember 2026 heißt der frühere Development Mode „Personal“. [Erlaubt](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers) sind der Besitzer und bis zu fünf eingetragene Konten. Der Besitzer braucht Premium. Die nächste Stufe setzt ein registriertes Unternehmen voraus.
+- **Web Playback SDK oder Fernsteuerung der Spotify-App?** Gewählt ist das SDK, denn es spielt im Browser. Bei der Fernsteuerung würde die Spotify-App den Titel anzeigen.
+- **iPhone ist unsicher.** Spotify [nennt iOS als unterstützt](https://developer.spotify.com/documentation/web-playback-sdk), in Foren gibt es aber viele Berichte über stummen Ton in Safari. Klappt es nicht, wechselt die App zur Vorschau. Im Hintergrund spielt der Browser auf dem iPhone nicht zuverlässig weiter.
+- **Reine Mobil-Abos** von Premium funktionieren mit dem SDK nicht.
+- **CORS:** Web API und PKCE-Login sind für Browser gedacht. `localhost` ist als Rückleitung verboten, `127.0.0.1` ist [erlaubt](https://developer.spotify.com/personal/documentation/web-api/concepts/redirect_uri.md).
+- **`preview_url`** liefert für neue Apps praktisch nichts mehr und wird nicht verwendet.
+
+### Vorschau über Deezer und iTunes
+
+- **CORS:** Deezer sendet keine passenden Freigaben, iTunes nur unzuverlässig. Beide bieten offiziell JSONP an. Das nutzt die App.
+- **Restrisiko JSONP:** Dabei läuft ein kleines Skript des Anbieters in der App. Es kommt nur per HTTPS direkt von Deezer und Apple.
+- **Deezer-Links laufen ab.** Auf der Karte steht deshalb die ID, nie der Link.
+- **Zuordnung:** Deezer findet Songs über die ISRC, die Kennung der genauen Aufnahme. Das ist viel sicherer als eine Textsuche. iTunes wird nach Titel, Interpret **und** Länge abgeglichen.
+- **Limit:** iTunes erlaubt etwa [20 Abfragen pro Minute](https://performance-partners.apple.com/search-api). Beim Spielen reicht das, der Generator wartet entsprechend.
+- **Regeln:** Apple erlaubt Vorschauen nur zur Bewerbung von Store-Inhalten und [nicht zur Unterhaltung](https://performance-partners.apple.com/resources/documentation/itunes-store-web-service-search-api/). Auch hier bleibt eine Grauzone. Deezers Bedingungen habe ich nicht im Einzelnen geprüft.
+
+### iOS Safari
+
+- Ton startet nur nach einem Tipp. Nach dem Scan erscheint deshalb ein großer Play-Knopf, und beim Tipp ist die Tonadresse schon geladen.
+- Die installierte App und Safari haben getrennte Speicher. Eine Spotify-Anmeldung in Safari gilt also nicht automatisch in der App auf dem Home-Bildschirm.
+- Scannst du mit der normalen Kamera, öffnet sich Safari und nicht die installierte App.
+- Der Stummschalter am iPhone kann den Ton im Browser ausschalten.
+
+### Falsche Jahreszahlen
+
+Spotify nennt das Datum des **Albums**. Bei Remastern und Samplern ist das oft Jahrzehnte zu spät. Der Generator vergleicht Spotify, Deezer, iTunes und MusicBrainz und nimmt das früheste Jahr. Widersprechen sich die Quellen, wird die Zeile gelb.
+
+### Songs ohne Ton
+
+1. Suche bei Deezer über ISRC, dann über Text.
+2. Suche bei iTunes.
+3. Nur auf Spotify vorhanden: rot, wird nicht gedruckt, solange `spotify_login = false` ist.
+4. Nirgends gefunden: ebenfalls rot. Du kannst eine Deezer- oder iTunes-ID von Hand eintragen.
+5. Verschwindet ein Song später, meldet die App das ohne Spoiler, und du ziehst die nächste Karte.
+
+### Öffentliches Repository
+
+| Darf hinein | Niemals |
+|---|---|
+| Quellcode | Client Secret (wird gar nicht gebraucht) |
+| Spotify-Client-ID (ist nicht geheim) | Access- und Refresh-Token (`.spotify_token.json`) |
+| App-Adresse | `config.toml`, `songs.xlsx`, fertige PDFs |
+| | Namen oder E-Mails deiner Freunde, MP3-Dateien |
+
+`.gitignore` schließt diese Dateien aus. Einmal hochgeladene Geheimnisse bleiben im Git-Verlauf und müssen beim Anbieter gesperrt werden.
+
+## 3. Umfang
+
+**Im Prototyp enthalten:** Scannen, Licht, Vorschau mit Ausweichquelle, Pause, Neustart, Installation als App, Spotify-Login (ausgeschaltet), Generator, Prüfliste, Testseite.
+
+**Sinnvoll für später:**
+
+1. Teams und Punktestand auf dem Handy
+2. Hördauer begrenzen (5, 10 oder 20 Sekunden) als Schwierigkeitsgrad
+3. Kartensätze mit Symbol, etwa „80er“ oder „Party“
+4. Eigenes Kartendesign mit Farbe bis zum Rand
+
+**Bewusst nicht geplant:** Online-Mehrspieler (braucht einen Server) und eigene MP3s im öffentlichen Repository (Urheberrecht).
+
+## 4. Einstellungen
+
+| Thema | Wert | Ändern in |
+|---|---|---|
+| Name | „Songkarten“, weil „Hitster“ eine fremde Marke ist | `index.html`, `vite.config.ts`, `main.ts` |
+| Kartengröße | 60 × 60 mm, 12 je Blatt | `config.toml` |
+| Spotify-Login | aus | `web/src/config.ts` |
+| Jahr | früheste Veröffentlichung **dieser** Fassung, auch bei Covern | `songs.xlsx` |
+| Land | Deutschland | `config.toml`, `web/src/config.ts` |
+
+## 5. Entscheidungen vom 26. Dezember 2026
+
+1. **Ton:** vorerst nur Vorschau. Die Spotify-ID steht trotzdem im QR-Code, ein späterer Login braucht also keinen Neudruck.
+2. **Playlists:** Der Generator liest sie über Spotify und speichert sie in `songs.xlsx`. Eine Datenbank ist nicht nötig.
+3. **GitHub:** neues Konto, Anleitung in `GITHUB.md`. **Offen:** Benutzername und damit die Adresse für die QR-Codes.
+4. **Kartengröße:** 60 × 60 mm.
+5. **Jahr bei Covern:** Es zählt das Jahr des Covers. Live-Versionen und Remixes behandelt der Generator genauso (Annahme).
+
+## 6. Getestet und nicht getestet
+
+**Getestet** (Chromium mit simulierter Kamera und nachgestellten Musikdiensten): QR-Code aus dem PDF scannen, Vorschau, Ausfall einzelner Dienste, Start ohne Internet, Spotify-Login samt Fehlerfällen, Einlesen einer Playlist, Lage der Rückseiten.
+
+**Nicht getestet:** echte Antworten von Spotify, Deezer, iTunes und MusicBrainz (aus meiner Arbeitsumgebung gesperrt), echte Handys, iOS Safari, ein echter Drucker, Windows und der erste Lauf auf GitHub.

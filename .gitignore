@@ -1,0 +1,10 @@
+node_modules/
+web/dist/
+__pycache__/
+.venv/
+# Persönliches: niemals veröffentlichen
+.env*
+generator/config.toml
+generator/.spotify_token.json
+generator/songs*.xlsx
+generator/ausgabe/

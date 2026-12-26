@@ -1,0 +1,37 @@
+# Kopiere diese Datei nach "config.toml" und trage deine Werte ein.
+# config.toml steht in .gitignore und landet nicht auf GitHub.
+
+[spotify]
+# Client-ID aus https://developer.spotify.com/dashboard (KEIN Client Secret!)
+client_id = ""
+# Links deiner Playlists (in Spotify: Teilen > Link kopieren)
+playlists = [
+  # "https://open.spotify.com/playlist/...",
+]
+
+[app]
+# Adresse deiner Web-App. Sie steht in jedem QR-Code. Bitte VOR dem Drucken
+# festlegen: Ändert sie sich, öffnet die normale Handykamera die alte Adresse.
+# (Der Scanner in der App liest auch dann noch alle Karten.)
+url = ""   # z. B. "https://deinname.github.io/songkarten/"
+
+# false = es laufen nur Vorschauen. Songs ohne Vorschau werden dann nicht gedruckt.
+# Die Spotify-ID steht trotzdem im QR-Code, falls du den Login später einschaltest.
+spotify_login = false
+
+[suche]
+land = "DE"
+# Kontakt für MusicBrainz (dort Pflicht): E-Mail oder Link zu deinem Repo
+kontakt = ""
+
+[karten]
+groesse_mm = 60        # quadratisch; 60 ergibt 3 x 4 = 12 Karten je A4-Blatt
+abstand_mm = 0         # Lücke zwischen den Karten
+# "lange_kante" = Standard bei A4 hoch, "kurze_kante" = anders herum gewendet
+duplex = "lange_kante"
+# Versatz der Rückseite, falls dein Drucker nicht genau trifft
+# (vorher "python karten.py testseite" drucken)
+versatz_x_mm = 0.0
+versatz_y_mm = 0.0
+# Eigene Schrift, z. B. für japanische Titel: "C:/Windows/Fonts/YuGothB.ttc"
+schrift = ""

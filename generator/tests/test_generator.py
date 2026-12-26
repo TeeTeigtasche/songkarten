@@ -1,0 +1,181 @@
+"""Start im Ordner generator:  python -m unittest discover tests"""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from reportlab.lib.units import mm
+
+import karten
+import tabelle
+from abgleich import Treffer, bester_treffer, jahr_bestimmen, titel_saeubern
+from pdf import Layout, schriften_laden, umbrechen
+from quellen import MusicBrainz, QuelleGestoert
+from spotify import lies_eintrag, playlist_id
+
+
+class Titel(unittest.TestCase):
+    def test_zusaetze_weg(self):
+        for roh, sauber in {
+            "Heroes - 2017 Remaster": "Heroes", "Africa (Remastered 2018)": "Africa",
+            "Song - Remastered": "Song", "Song - Radio Edit": "Song", "Let It Go - From \"Frozen\"/Soundtrack": "Let It Go",
+            "Bohemian Rhapsody - Remastered 2011": "Bohemian Rhapsody", "Song - Single Version": "Song",
+            # Gehört zum Titel oder zur Fassung und bleibt:
+            "Hurt - Live": "Hurt - Live", "Anti-Hero": "Anti-Hero", "(I Can't Get No) Satisfaction": "(I Can't Get No) Satisfaction",
+            "Hey (From Now On)": "Hey (From Now On)", "1979": "1979", "Mono": "Mono",
+        }.items():
+            self.assertEqual(titel_saeubern(roh), sauber)
+
+
+class Suche(unittest.TestCase):
+    def test_richtige_aufnahme(self):
+        liste = [Treffer("1", "Creep (Live)", "Radiohead", 239000), Treffer("2", "Creep", "Karaoke Stars", 239000),
+                 Treffer("3", "Creep", "Radiohead", 238000), Treffer("4", "Creep", "Radiohead", 300000)]
+        self.assertEqual(bester_treffer("Creep", "Radiohead", 239000, liste).id, "3")
+
+    def test_lieber_keiner(self):
+        self.assertIsNone(bester_treffer("Creep", "Radiohead", 239000, [Treffer("1", "Creep", "TLC", 239000)]))
+
+
+class Jahr(unittest.TestCase):
+    def test_remaster(self):
+        jahr, quelle, gruende = jahr_bestimmen({"Spotify": 2011, "MusicBrainz": 1975, "iTunes": 1975}, "Bohemian Rhapsody")
+        self.assertEqual((jahr, quelle), (1975, "MusicBrainz"))
+        self.assertEqual(gruende, [])
+        self.assertTrue(any("uneinig" in g for g in jahr_bestimmen({"Spotify": 2011, "MusicBrainz": 1975}, "X")[2]))
+
+    def test_einig(self):
+        self.assertEqual(jahr_bestimmen({"Spotify": 1999, "MusicBrainz": 1999}, "X")[2], [])
+
+    def test_leer(self):
+        self.assertIsNone(jahr_bestimmen({"Spotify": None}, "X")[0])
+
+
+class SpotifyDaten(unittest.TestCase):
+    def test_link(self):
+        i = "37i9dQZF1DXcBWIGoYBM5M"
+        for link in (f"https://open.spotify.com/playlist/{i}?si=abc", f"https://open.spotify.com/intl-de/playlist/{i}", f"spotify:playlist:{i}", i):
+            self.assertEqual(playlist_id(link), i)
+
+    def test_eintrag(self):
+        t = {"type": "track", "name": "A", "id": "x" * 22, "artists": [{"name": "B"}, {"name": "C"}], "duration_ms": 5,
+             "external_ids": {"isrc": "de1"}, "album": {"release_date": "1999-01-01", "album_type": "compilation"}}
+        s = lies_eintrag(t)
+        self.assertEqual((s["interpret"], s["isrc"], s["sampler"]), ("B, C", "DE1", True))
+        self.assertIsNone(lies_eintrag({**t, "type": "episode"}))
+        self.assertIsNone(lies_eintrag(None))
+
+
+def song(**k):
+    return {**{s: "" for s in tabelle.SPALTEN}, "drucken": "ja", "titel": "A", "interpret": "B", **k}
+
+
+class Tabelle(unittest.TestCase):
+    def test_hin_und_zurueck(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "songs.xlsx"
+            alt = [song(titel="7/11", jahr="1989", deezer_id="0123"), song(titel="=1+1", pruefen="kein Ton: x")]
+            tabelle.schreiben(p, alt)
+            self.assertEqual(tabelle.lesen(p), alt)
+
+    def test_korrekturen_bleiben(self):
+        neu = {"titel": "A - 2011 Remaster", "interpret": "B", "spotify_id": "x" * 22, "isrc": "", "dauer_ms": 1,
+               "album_datum": "2011", "sampler": False}
+        songs = [song(jahr="1970", spotify_id="x" * 22)]
+        self.assertEqual(karten.zusammenfuehren(songs, [neu], "1"), (0, []))
+        self.assertEqual(songs[0]["jahr"], "1970")
+        self.assertEqual(karten.zusammenfuehren(songs, [{**neu, "spotify_id": "y" * 22}], "1"), (0, ["B – A - 2011 Remaster"]))
+
+
+class Fest:
+    def __init__(self, wert):
+        self.wert = wert
+
+    def finde(self, *_):
+        if isinstance(self.wert, Exception):
+            raise self.wert
+        return self.wert
+
+    erstes_jahr = finde
+
+
+class Abgleich(unittest.TestCase):
+    def test_vollstaendig(self):
+        s = song(album_datum="2011-01-01")
+        karten.ergaenzen(s, Fest(Treffer("5", "A", "B", 0, 2011)), Fest(None), Fest(1975))
+        self.assertEqual((s["jahr"], s["deezer_id"], s["abgeglichen"]), ("1975", "5", "ja"))
+
+    def test_handjahr_bleibt(self):
+        s = song(jahr="1969")
+        karten.ergaenzen(s, Fest(None), Fest(None), Fest(1950))
+        self.assertEqual(s["jahr"], "1969")
+        self.assertIn("kein Ton", s["pruefen"])
+
+    def test_stoerung_bleibt_offen(self):
+        s = song(album_datum="2011")
+        karten.ergaenzen(s, Fest(Treffer("5", "A", "B")), Fest(None), Fest(QuelleGestoert("MB")))
+        self.assertEqual((s["jahr"], s["abgeglichen"]), ("", ""))
+
+
+class JahrDerFassung(unittest.TestCase):
+    """Entscheidung: Bei Covern, Live-Versionen und Remixes zählt das Jahr dieser Fassung."""
+
+    def mb(self, antworten):
+        dienst = MusicBrainz("test")
+        self.fragen = []
+        dienst._suche = lambda frage: self.fragen.append(frage) or (antworten[0] if frage.startswith("isrc") else antworten[1])
+        return dienst
+
+    def test_cover(self):
+        def aufnahme(name, jahr):
+            return {"title": "Hurt", "artist-credit": [{"name": name}], "first-release-date": jahr}
+        mb = self.mb([[], [aufnahme("Nine Inch Nails", "1994-03-08"), aufnahme("Johnny Cash", "2002-11-05")]])
+        self.assertEqual(mb.erstes_jahr("Hurt", "Johnny Cash", ""), 2002)
+
+    def test_live(self):
+        mb = self.mb([[{"title": "Lied", "first-release-date": "2005"}], [{"title": "Lied (Live)", "first-release-date": "1990"}]])
+        self.assertEqual(mb.erstes_jahr("Lied - Live", "Band", "X"), 2005)
+        self.assertEqual(self.fragen, ["isrc:X"])
+
+
+class Druck(unittest.TestCase):
+    def test_nur_vorschau(self):
+        nur_spotify, mit_ton = song(titel="S", jahr="1999", spotify_id="a" * 22), song(titel="V", jahr="1999", deezer_id="5")
+        with tempfile.TemporaryDirectory() as d, patch.object(karten, "AUSGABE", Path(d)), patch.object(karten, "karten_pdf", return_value=1) as druck, patch("builtins.print"):
+            for login, erwartet in ((False, ["V"]), (True, ["S", "V"])):
+                karten.befehl_pdf({"app": {"spotify_login": login}}, [nur_spotify, mit_ton])
+                self.assertEqual([s["titel"] for s in druck.call_args.args[1]], erwartet)
+
+    def test_qr(self):
+        s = song(spotify_id="a" * 22, deezer_id="5")
+        self.assertEqual(karten.qr_text(s, "https://x.github.io/y/"), "https://x.github.io/y/#K1." + "a" * 22 + ".5.-")
+        with self.assertRaises(karten.Abbruch):
+            karten.qr_text(song(deezer_id="5.0x"), "")
+
+    def test_duplex_liegt_uebereinander(self):
+        breite, hoehe = 210 * mm, 297 * mm
+        for duplex in ("lange_kante", "kurze_kante"):
+            for abstand in (0, 4 * mm):
+                l = Layout(60 * mm, abstand, duplex)
+                for i in range(l.je_seite):
+                    vx, vy = l.platz(i, False)
+                    x, y = l.platz(i, True)
+                    if duplex == "lange_kante":
+                        x = breite - x - l.groesse
+                    else:
+                        y = hoehe - y - l.groesse
+                    self.assertAlmostEqual(vx, x, 1)
+                    self.assertAlmostEqual(vy, y, 1)
+
+    def test_umbruch_bleibt_im_rahmen(self):
+        schriften_laden()
+        for text in ("Kurz", "Wort " * 40, "Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichen" * 2):
+            zeilen, _ = umbrechen(text, "KarteFett", 13, 6, 140, 3)
+            self.assertLessEqual(len(zeilen), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
