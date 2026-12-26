@@ -125,15 +125,22 @@ dialog .liste { background: var(--flaeche); }
 .songs .knapp:hover { background: var(--linie); color: var(--papier); }
 .hoeren { width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 50%; background: var(--linie); font-size: .8rem; }
 .hoeren.an { background: var(--signal); color: var(--tinte); }
-.zeitraeume { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); gap: .5rem; margin-top: .2rem; }
-.zeitraeume label { display: grid; gap: .2rem; justify-items: start; font-size: .9rem; color: var(--moos); cursor: pointer; }
-.zeitraeume .farbe { width: 100%; height: 2.2rem; }
-.zeitraeume .text { grid-column: 1 / -1; justify-self: start; }
-.topf { width: 2.6rem; height: 2.6rem; border-radius: .7rem; border: 2px solid transparent; }
-.topf[aria-pressed='true'], #topf.an { box-shadow: 0 0 0 2px var(--nacht), 0 0 0 5px var(--signal); }
-.kartenwand { overflow: auto; flex: 1; min-height: 40vh; display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .5rem; align-content: start; padding: .3rem; }
+.farbteil { display: grid; gap: .7rem; justify-items: start; }
+.farbtabelle { display: grid; grid-template-columns: auto repeat(4, minmax(3.2rem, 5.5rem)); gap: .45rem .6rem; align-items: center; font-size: .92rem; }
+.farbtabelle.ohne { grid-template-columns: auto repeat(3, minmax(3.2rem, 5.5rem)); }
+.farbtabelle > .kopf { color: var(--moos); line-height: 1.15; align-self: end; hyphens: auto; }
+.farbtabelle .farbe { width: 100%; height: 2.3rem; }
+.farbtabelle > b { padding-right: .4rem; font-weight: 600; }
+.farbtabelle input:disabled { opacity: .35; cursor: default; }
+.warnung { color: var(--warn); }
+.farbleiste { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; border-top: 1.5px solid var(--linie); padding-top: .9rem; }
+.farbleiste > b { min-width: 9rem; }
+.farbleiste .farbtabelle { grid-template-columns: repeat(4, minmax(3.6rem, 5.5rem)); }
+.neu { padding: .7rem 1.2rem; border-radius: 999px; background: var(--signal); color: var(--tinte); margin-bottom: 1.2rem; }
+.neu b { text-decoration: underline; text-underline-offset: .2em; }
+.kartenwand { overflow: auto; flex: 1; min-height: 30vh; display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .7rem; align-content: start; padding: .4rem; }
 .kartenwand button { height: 8.4rem; border-radius: .7rem; padding: .5rem; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto 1fr; justify-items: center; align-items: center; line-height: 1.15; font-size: .8rem; overflow: hidden; border: 2px solid transparent; }
-.kartenwand button[aria-pressed='true'] { border-color: var(--papier); }
+.kartenwand button[aria-pressed='true'] { outline: 4px solid var(--signal); outline-offset: 1px; }
 .kartenwand span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .kartenwand strong { font-size: 1.9rem; line-height: 1; font-weight: 800; }
 dialog.mittel { width: min(42rem, calc(100vw - 2rem)); overflow: auto; }
@@ -148,6 +155,7 @@ textarea { resize: vertical; } select { width: auto; } textarea::placeholder { c
 .mass { flex: 1 1 10rem; }
 input[type=number] { background: var(--rille); border: 1.5px solid var(--linie); border-radius: .7rem; padding: .6rem .8rem; width: 100%; }
 @media (max-width: 40rem) {
+  .farbtabelle, .farbtabelle.ohne { gap: .4rem; font-size: .82rem; width: 100%; } .farbtabelle { grid-template-columns: auto repeat(4, minmax(0, 1fr)); } .farbtabelle.ohne { grid-template-columns: auto repeat(3, minmax(0, 1fr)); } .farbleiste .farbtabelle { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .seite { padding: 1.25rem 1rem 3rem; } .feld { padding: 1.1rem; }
   header { flex-direction: column; align-items: start; }
   h1 { font-size: 2.2rem; }

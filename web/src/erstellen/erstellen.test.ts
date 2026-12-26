@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest'
 import { besterTreffer, kartentext, mische, normal, ohneDoppelte, songsAus, titelPasst, titelSaeubern, type Treffer } from './abgleich'
 import { alsCsv, liesCsv, liesText, playlistLink } from './csv'
-import { neuerSong, neuesProfil, profilAlsDatei, profilAusDatei } from './daten'
+import { erneuere, neuerSong, neuesProfil, profilAlsDatei, profilAusDatei } from './daten'
 import { JE_SEITE, platz, qrText, umbrechen } from './pdf'
-import { rahmenfarbe, rueckfarben, schriftfarbe, vorderseite, zeitraum, zeitraumName } from './farben'
+import { rahmenfarbe, rueckfarben, schlechtLesbar, schriftfarbe, vorderseite, zeitraum, zeitraumName } from './farben'
 import { Sucher } from './suche'
 import { leseKarte } from '../karte'
 
@@ -95,7 +95,7 @@ test('Text bleibt im Rahmen, Schrift ist lesbar', () => {
   const [z, g] = umbrechen('Donaudampfschifffahrtsgesellschaft '.repeat(9), (s, gr) => s.length * gr, 12, 6, 100, 3)
   expect([z.length, g, z.every((x) => x.length * g <= 100)]).toEqual([3, 6, true])
   expect([schriftfarbe('#ffee00'), schriftfarbe('#7a1f3d')]).toEqual(['#111111', '#ffffff'])
-  expect(rahmenfarbe('eigen', ['#ffee00'])).toBe('#14302b')
+  expect(rahmenfarbe({ stil: 'eigen', farben: ['#ffee00'] })).toBe('#14302b')
 })
 test('jedes Zeichen hat seine Seite und Abstand zum QR-Code', () => {
   for (const n of [1, 2, 3, 4]) {
@@ -108,19 +108,25 @@ test('jedes Zeichen hat seine Seite und Abstand zum QR-Code', () => {
 test('Farbe: einzelne Karte vor Jahrzehnt vor Standard', () => {
   expect([1529, 1899, 1900, 1987, 2026].map(zeitraum)).toEqual([1500, 1800, 1900, 1980, 2020])
   expect([zeitraumName(1500), zeitraumName(1980)]).toEqual(['16. Jh.', '1980er'])
-  const f = { stil: 'bunt' as const, farben: [], jahrzehnte: { 1980: '#ffee00' }, einzeln: { 7: '#112233' } }
-  expect(rueckfarben(f, { jahr: '1987', itunes: '7' }, 0).grund).toBe('#112233')
-  expect(rueckfarben(f, { jahr: '1987', itunes: '8' }, 0)).toEqual({ grund: '#ffee00', text: '#111111', zahl: '#111111' })
-  expect(rueckfarben(f, { jahr: '1997', itunes: '8' }, 0)).toEqual({ grund: '#17705f', text: '#ffffff', zahl: '#ffffff' })
-  expect(rueckfarben({ stil: 'gruen', farben: [] }, { jahr: '1997', itunes: '8' }, 0).zahl).toBe('#ff7a45')
+  const k = (jahr: string, itunes: string) => ({ jahr, itunes, titel: 'Lied', interpret: 'Wer' })
+  const f = { stil: 'bunt' as const, farben: [], alle: { zahl: '#999999' }, jahrzehnte: { 1980: { grund: '#ffee00', titel: '#ff0000' } }, einzeln: { 7: { grund: '#112233', zahl: '#00ff00' }, 'lied|wer': { interpret: '#0000ff' } } }
+  expect(rueckfarben(f, k('1987', '7'), 0)).toEqual({ grund: '#112233', zahl: '#00ff00', interpret: '#ffffff', titel: '#ff0000' })
+  expect(rueckfarben({ ...f, einzeln: {} }, k('1987', '8'), 0)).toEqual({ grund: '#ffee00', zahl: '#111111', interpret: '#111111', titel: '#ff0000' })
+  expect(rueckfarben(f, k('1997', ''), 0)).toEqual({ grund: '#17705f', zahl: '#ffffff', interpret: '#0000ff', titel: '#ffffff' })
+  expect(rueckfarben({ stil: 'gruen', farben: [] }, k('1997', '8'), 0)).toEqual({ grund: '#14302b', zahl: '#ff7a45', interpret: '#f4ead5', titel: '#f4ead5' })
+  expect(rueckfarben({ stil: 'eigen', farben: ['#ffffff', '#000000'], alle: { zahl: '#ff0000' } }, k('1997', '8'), 3)).toEqual({ grund: '#000000', zahl: '#ff0000', interpret: '#ffffff', titel: '#ffffff' })
+  expect(schlechtLesbar({ grund: '#ffffff', zahl: '#ffee00', interpret: '#000000', titel: '#000000' })).toBe(true)
+  const alt = neuesProfil('x')
+  alt.sets.push({ id: 's', name: 'S', listen: [], zeichen: [], stil: 'bunt', farben: [], mischen: true, jahrzehnte: { 1980: '#ff0000' } as never })
+  expect(erneuere(alt).sets[0].jahrzehnte).toEqual({ 1980: { grund: '#ff0000' } })
 })
 test('Profil-Datei: hin und zurück, Fremdes wird aussortiert', () => {
   const p = neuesProfil('Ich')
   p.listen.push({ id: 'l', name: 'L', songs: [neuerSong({ titel: 'a', interpret: 'b', jahr: '1999', itunes: '5' })] })
-  p.sets.push({ id: 's', name: 'S', listen: ['l'], zeichen: ['kreuz', '1f54a'], stil: 'eigen', farben: ['#123456'], jahrzehnte: { 1980: '#ff0000' }, einzeln: { 5: '#00ff00' }, mischen: false })
+  p.sets.push({ id: 's', name: 'S', listen: ['l'], zeichen: ['kreuz', '1f54a'], stil: 'eigen', farben: ['#123456'], alle: { zahl: '#abcdef' }, jahrzehnte: { 1980: { grund: '#ff0000', titel: '#000000' } }, einzeln: { 5: { interpret: '#00ff00' }, 'lied|wer': { grund: '#00ff00' } }, mischen: false })
   const q = profilAusDatei(profilAlsDatei(p))
   expect({ ...q, id: p.id, sets: [{ ...q.sets[0], id: 's' }] }).toEqual(p)
-  const boese = profilAusDatei(JSON.stringify({ art: 'songkarten-profil', name: 1, listen: [{ songs: [{ titel: 'a', interpret: 'b', itunes: '1&x=2', jahr: 'x' }, null] }, 'x'], sets: [{ zeichen: ['../../x'], farben: ['red;'], stil: 'eigen', jahrzehnte: { 1980: 'url(x)', x: '#ff0000' }, einzeln: 'x' }], druck: { versatzX: 'x' } }))
+  const boese = profilAusDatei(JSON.stringify({ art: 'songkarten-profil', name: 1, listen: [{ songs: [{ titel: 'a', interpret: 'b', itunes: '1&x=2', jahr: 'x' }, null] }, 'x'], sets: [{ zeichen: ['../../x'], farben: ['red;'], stil: 'eigen', jahrzehnte: { 1980: 'url(x)', 1990: { grund: 'red;', x: '#ff0000' } }, einzeln: 'x' }], druck: { versatzX: 'x' } }))
   expect(boese.listen[0].songs[0].itunes).toBe('')
   expect([boese.sets[0].zeichen, boese.sets[0].stil, boese.druck.versatzX]).toEqual([['note'], 'gruen', 0])
   expect([boese.sets[0].jahrzehnte, boese.sets[0].einzeln]).toEqual([{}, {}])

@@ -15,14 +15,20 @@ export interface Song {
 }
 export interface Liste { id: string; name: string; songs: Song[] }
 export type Stil = 'gruen' | 'bunt' | 'eigen'
+/** Selbst gewählte Farben einer Rückseite. Was fehlt, wird passend ergänzt. */
+export interface Farbsatz { grund?: string; zahl?: string; interpret?: string; titel?: string }
+export type Teil = keyof Farbsatz
+export const TEILE: Teil[] = ['grund', 'zahl', 'interpret', 'titel']
 export interface Farbwahl {
   stil: Stil
   /** Stil „eigen“: wechseln sich ab */
   farben: string[]
+  /** Stil „gruen“ und „eigen“: für alle Karten gleich */
+  alle?: Farbsatz
   /** Stil „bunt“: geänderte Farben, Schlüssel ist der Beginn des Zeitraums (1980, vor 1900 das Jahrhundert) */
-  jahrzehnte?: Record<string, string>
-  /** Einzeln gefärbte Karten, Schlüssel ist die iTunes-ID */
-  einzeln?: Record<string, string>
+  jahrzehnte?: Record<string, Farbsatz>
+  /** Einzeln gefärbte Karten, Schlüssel ist die iTunes-ID, sonst Titel und Interpret */
+  einzeln?: Record<string, Farbsatz>
 }
 export interface KartenSet extends Farbwahl { id: string; name: string; listen: string[]; zeichen: string[]; mischen: boolean }
 export interface Druck { duplex: 'lange_kante' | 'kurze_kante'; versatzX: number; versatzY: number }
@@ -40,8 +46,18 @@ const reihe = (w: unknown): Record<string, unknown>[] => (Array.isArray(w) ? w.f
 const zahl = (w: unknown): number => (typeof w === 'number' && Math.abs(w) <= 20 ? w : 0)
 
 const FARBE = /^#[0-9a-f]{6}$/i
-const farbtafel = (w: unknown): Record<string, string> =>
-  Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).filter(([k, f]) => /^\d{1,15}$/.test(k) && FARBE.test(text(f, 7))).slice(0, 5000)) as Record<string, string>
+function farbsatz(w: unknown): Farbsatz {
+  if (typeof w === 'string') return FARBE.test(w) ? { grund: w } : {} // so stand es in der ersten Fassung
+  const o = (w && typeof w === 'object' ? w : {}) as Record<string, unknown>
+  return Object.fromEntries(TEILE.filter((t) => FARBE.test(text(o[t], 7))).map((t) => [t, text(o[t], 7)]))
+}
+const farbtafel = (w: unknown): Record<string, Farbsatz> =>
+  Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).slice(0, 5000).filter(([k]) => k.length <= 600).map(([k, f]) => [k, farbsatz(f)] as const).filter(([, f]) => Object.keys(f).length))
+/** Bringt gespeicherte Sets auf den heutigen Stand. */
+export function erneuere(p: Profil): Profil {
+  for (const s of p.sets) [s.alle, s.jahrzehnte, s.einzeln] = [farbsatz(s.alle), farbtafel(s.jahrzehnte), farbtafel(s.einzeln)]
+  return p
+}
 
 /** Prüft eine Profil-Datei. Sie kann von jemand anderem kommen, deshalb wird nur Bekanntes übernommen. */
 export function profilAusDatei(inhalt: string): Profil {
@@ -68,7 +84,7 @@ export function profilAusDatei(inhalt: string): Profil {
     return {
       id: neueId(), name: text(s.name, 60) || 'Set', listen: (Array.isArray(s.listen) ? s.listen : []).map((l) => text(l, 40)),
       zeichen: zeichen.length ? zeichen : ['note'], farben, mischen: s.mischen !== false,
-      jahrzehnte: farbtafel(s.jahrzehnte), einzeln: farbtafel(s.einzeln),
+      alle: farbsatz(s.alle), jahrzehnte: farbtafel(s.jahrzehnte), einzeln: farbtafel(s.einzeln),
       stil: s.stil === 'bunt' || (s.stil === 'eigen' && farben.length) ? s.stil as Stil : 'gruen',
     }
   })
@@ -95,6 +111,6 @@ async function tue<T>(modus: IDBTransactionMode, was: (s: IDBObjectStore) => IDB
     vorgang.onerror = vorgang.onabort = () => fehler(vorgang.error ?? new Error('Speichern fehlgeschlagen'))
   })
 }
-export const alleProfile = (): Promise<Profil[]> => tue('readonly', (s) => s.getAll() as IDBRequest<Profil[]>)
+export const alleProfile = async (): Promise<Profil[]> => (await tue('readonly', (s) => s.getAll() as IDBRequest<Profil[]>)).map(erneuere)
 export const sichereProfil = (p: Profil): Promise<unknown> => tue('readwrite', (s) => s.put(p))
 export const loescheProfil = (id: string): Promise<unknown> => tue('readwrite', (s) => s.delete(id))

@@ -131,7 +131,7 @@ export async function kartenPdf(songs: Song[], a: Aussehen, fortschritt: (seite:
   const doc = await leinwand(a.titel)
   const bilder = new Map<string, HTMLCanvasElement>()
   for (const z of a.zeichen) if (!(z in SYMBOLE)) bilder.set(z, await emoji(z, a.farbig))
-  const rahmen = a.farbig ? rahmenfarbe(a.stil, a.farben) : SCHWARZ
+  const rahmen = a.farbig ? rahmenfarbe(a) : SCHWARZ
   const breite = (stil: string) => (s: string, gr: number) => doc.setFont('Karte', stil).setFontSize(gr).getTextWidth(s)
 
   const ort = vorderseite(a.zeichen.length)
@@ -162,12 +162,8 @@ export async function kartenPdf(songs: Song[], a: Aussehen, fortschritt: (seite:
     doc.fill()
   }
   const hinten = (s: Song, x: number, y: number, nr: number) => {
-    let [text, zahl] = [SCHWARZ, SCHWARZ]
-    if (a.farbig) {
-      const f = rueckfarben(a, s, nr)
-      doc.setFillColor(f.grund).roundedRect(x + FELD, y + FELD, G - 2 * FELD, G - 2 * FELD, 4, 4, 'F')
-      ;({ text, zahl } = f)
-    }
+    const f = a.farbig ? rueckfarben(a, s, nr) : { grund: '', zahl: SCHWARZ, interpret: SCHWARZ, titel: SCHWARZ }
+    if (f.grund) doc.setFillColor(f.grund).roundedRect(x + FELD, y + FELD, G - 2 * FELD, G - 2 * FELD, 4, 4, 'F')
     const block = (t: string, stil: string, start: number, mitte: number, max: number, farbe: string) => {
       const [reihen, gr] = umbrechen(t, breite(stil), start, 6, G - 2 * FELD - 5, max)
       doc.setFont('Karte', stil).setFontSize(gr).setTextColor(farbe)
@@ -175,9 +171,9 @@ export async function kartenPdf(songs: Song[], a: Aussehen, fortschritt: (seite:
       reihen.forEach((r, i) => doc.text(r, x + G / 2, y + mitte + gr * 0.35 * PT + (i - (reihen.length - 1) / 2) * hoehe, { align: 'center' }))
     }
     const [titel, interpret] = kartentext(s.titel, s.interpret)
-    block(interpret, 'bold', 12.5, G * 0.21, 3, text)
-    block(s.jahr, 'bold', 46, G * 0.495, 1, zahl)
-    block(titel, 'normal', 12.5, G * 0.78, 3, text)
+    block(interpret, 'bold', 12.5, G * 0.21, 3, f.interpret)
+    block(s.jahr, 'bold', 46, G * 0.495, 1, f.zahl)
+    block(titel, 'normal', 12.5, G * 0.78, 3, f.titel)
   }
 
   const seiten = Math.ceil(songs.length / JE_SEITE)

@@ -35,6 +35,7 @@
         <div><h1>Karten erstellen</h1><p class="leise">Lieder sammeln, Set gestalten, drucken.</p></div>
         <div class="zeile"><a class="text" href="./">Zum Spiel</a><button class="knopf" data-tu="profil"><span class="leise">Profil</span> <b id="profilname"></b></button></div>
       </header>
+      <button class="neu" id="neuversion" data-tu="aktualisieren" hidden>Neue Version da. <b>Jetzt laden</b></button>
       <p class="meldung schlecht" id="allgemein" role="alert" hidden></p>
       <div class="arbeit">
         <section class="feld" id="listenfeld" aria-labelledby="t1">
@@ -52,13 +53,10 @@
             <div class="angaben">
               <label class="beschriftung"><span>Name</span><input type="text" id="name" maxlength="60" placeholder="z. B. Weihnachten" autocomplete="off" /></label>
               <div class="beschriftung"><span>Zeichen auf der Vorderseite</span><div class="zeile" id="chips"></div><p class="leise klein">Bis zu vier. Ab zwei steht jedes an einer eigenen Seite.</p></div>
-              <fieldset class="beschriftung"><legend>Rückseite der farbigen Karten</legend>
-                <label class="wahl"><input type="radio" name="stil" value="gruen" checked /> Grün wie die App</label>
-                <label class="wahl"><input type="radio" name="stil" value="bunt" /> Jedes Jahrzehnt eine Farbe</label>
-                <label class="wahl"><input type="radio" name="stil" value="eigen" /> Eigene Farben</label>
-                <div class="zeitraeume" id="zeitraeume" hidden></div>
-                <div class="zeile" id="farben" hidden></div>
-                <p class="leise klein" id="farbhinweis" hidden>Mehrere Farben wechseln sich ab. Die erste ist auch der Rahmen vorne.</p>
+              <fieldset class="beschriftung"><legend>Farben der Rückseite</legend>
+                <label class="wahl"><input type="radio" name="stil" value="gruen" checked /> Alle Karten gleich</label>
+                <label class="wahl"><input type="radio" name="stil" value="bunt" /> Jedes Jahrzehnt anders</label>
+                <label class="wahl"><input type="radio" name="stil" value="eigen" /> Mehrere Hintergründe im Wechsel</label>
               </fieldset>
               <label class="wahl"><input type="checkbox" id="mischen" checked /> Karten mischen</label>
             </div>
@@ -67,8 +65,14 @@
               <div class="karte hinten"><div id="rueck"><b>Wiener Sängerknaben</b><strong>1818</strong><i>Stille Nacht</i></div></div>
             </div>
           </div>
+          <div class="farbteil">
+            <div class="zeile" id="farben" hidden></div>
+            <div class="farbtabelle" id="farbtabelle"></div>
+            <p class="warnung klein" id="lesbar" role="status" hidden>So ist die Schrift schlecht lesbar. Nimm mehr Unterschied zum Hintergrund.</p>
+            <button class="text" type="button" data-tu="farben-standard" id="standard" hidden>Farben zurücksetzen</button>
+          </div>
           <p class="meldung schlecht" id="formfehler" role="alert" hidden></p>
-          <div class="zeile"><button class="knopf haupt gross" id="los"></button><button class="knopf" type="button" id="abbrechen" hidden>Abbrechen</button></div>
+          <div class="zeile"><button class="knopf haupt gross" id="los"></button><button class="knopf" type="button" data-tu="einzeln">Einzelne Karten färben</button><button class="knopf" type="button" id="abbrechen" hidden>Abbrechen</button></div>
         </form>
       </div>
       <div class="feld lauf" id="lauf" hidden>
@@ -119,10 +123,10 @@
     </dialog>
     <dialog id="faerben" aria-label="Karten einzeln färben">
       <div class="zeile zwischen"><h2 id="faerbtitel"></h2><button class="knopf haupt" data-zu>Fertig</button></div>
-      <p class="leise klein">Such dir eine Farbe aus und tippe auf die Karten, die sie bekommen sollen. Noch einmal tippen nimmt sie wieder weg.</p>
-      <div class="zeile"><div class="zeile" id="toepfe"></div><label class="wahl"><span class="farbe"><input type="color" id="topf" aria-label="Eigene Farbe" /></span> Eigene Farbe</label></div>
-      <div class="suchzeile"><input type="search" id="kartensuche" placeholder="Nach Titel, Interpret oder Jahr filtern" aria-label="Karten filtern" /><button class="knopf" type="button" data-tu="farben-weg">Alle zurücksetzen</button></div>
+      <p class="leise klein">Tippe auf eine oder mehrere Karten und stell darunter ihre Farben ein. Das geht vor den Farben vom Jahrzehnt.</p>
+      <div class="suchzeile"><input type="search" id="kartensuche" placeholder="Filtern, z. B. 198 oder ein Interpret" aria-label="Karten filtern" /><button class="knopf" type="button" data-tu="alle-waehlen" id="allewaehlen"></button></div>
       <div class="kartenwand" id="kartenwand"></div>
+      <div class="farbleiste"><b id="gewaehlt" role="status"></b><div class="farbtabelle" id="kartenfarben"></div><p class="warnung klein" id="kartelesbar" role="status" hidden>So ist die Schrift schlecht lesbar.</p><button class="text" type="button" data-tu="karte-standard" id="kartestandard">Zurücksetzen</button></div>
     </dialog>
     <dialog id="profil" class="schmal" aria-label="Profile">
       <div class="zeile zwischen"><h2>Profile</h2><button class="knopf" data-zu>Schließen</button></div>

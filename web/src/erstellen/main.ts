@@ -1,10 +1,11 @@
 import '@fontsource-variable/bricolage-grotesque/index.css'
 import './stil.css'
+import { registerSW } from 'virtual:pwa-register'
 import { itunes } from '../vorschau'
 import { druckbar, jahrGueltig, mische, ohneDoppelte, schluessel, songsAus, type Treffer } from './abgleich'
 import { alsCsv, liesDatei, liesText, playlistLink, type Folge } from './csv'
-import { alleProfile, loescheProfil, neueId, neuerSong, neuesProfil, profilAlsDatei, profilAusDatei, sichereProfil, SYMBOLE, type KartenSet, type Liste, type Profil, type Song, type Stil } from './daten'
-import { FARBEN, rahmenfarbe, rueckfarben, standardfarbe, vorderseite, zeitraum, zeitraumName } from './farben'
+import { alleProfile, loescheProfil, neueId, neuerSong, neuesProfil, profilAlsDatei, profilAusDatei, sichereProfil, SYMBOLE, TEILE, type Farbsatz, type Farbwahl, type KartenSet, type Liste, type Profil, type Song, type Stil, type Teil } from './daten'
+import { einzelfarben, farbschluessel, rahmenfarbe, rueckfarben, schlechtLesbar, vorderseite, zeitraum, zeitraumName } from './farben'
 import { frageItunes, Sucher } from './suche'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -149,7 +150,7 @@ function maleListen(): void {
 function maleSumme(): void {
   const s = songsAus(p.listen, [...angekreuzt])
   $('summe').textContent = angekreuzt.size ? `Im Set: ${anzahl(s.length, 'Lied', 'verschiedene Lieder')} aus ${anzahl(angekreuzt.size, 'Liste', 'Listen')}` : ''
-  maleZeitraeume()
+  maleFarbtabelle()
 }
 async function nimmDateien(dateien: File[]): Promise<void> {
   const fehler: string[] = []
@@ -413,13 +414,15 @@ async function sucheFehlende(songs: Song[]): Promise<void> {
 // --- Set gestalten ---
 
 let zeichen = ['note']
-let farben = ['#7a1f3d']
-let jahrzehnte: Record<string, string> = {}
-let gezeigterZeitraum = 1810
+const TEILNAMEN: Record<Teil, string> = { grund: 'Hintergrund', zahl: 'Jahr', interpret: 'Interpret', titel: 'Lied' }
+const leereWahl = (): Required<Farbwahl> => ({ stil: 'gruen', farben: ['#7a1f3d'], alle: {}, jahrzehnte: {}, einzeln: {} })
+/** Die Farben im Formular. */
+let wahl = leereWahl()
+/** Diesen Zeitraum zeigt die Vorschau bei „Jedes Jahrzehnt anders“. */
+let gezeigt = 0
 let bearbeitet: KartenSet | null = null
 let emojis: [string, string, string][] = []
 const VORSCHLAEGE = ['#7a1f3d', '#1f4e8c', '#e0a526', '#2f6b3a', '#5b3b8c', '#b5482a']
-const stil = () => (document.querySelector<HTMLInputElement>('[name=stil]:checked')!.value as Stil)
 
 function bild(z: string): Element {
   if (!(z in SYMBOLE)) return neu('img', { className: 'zeichen', src: `${GRUND}emoji/${z}.png`, alt: '', loading: 'lazy' })
@@ -484,47 +487,63 @@ function maleAuswahl(): void {
 const markiere = () => $('auswahl').querySelectorAll('button').forEach((b) => { const an = zeichen.includes(b.dataset.z!); b.className = an ? 'an' : ''; b.setAttribute('aria-pressed', String(an)) })
 eingabe('suche').oninput = maleAuswahl
 
+/** Ein Farbfeld. `lies` liefert die gerade geltende Farbe. */
+function farbfeld(name: string, lies: () => string, setze: (f: string) => void): HTMLElement & { frisch(): void } {
+  const w = neu('input', { type: 'color', value: lies(), sage: name })
+  w.oninput = () => setze(w.value)
+  return Object.assign(neu('span', { className: 'farbe' }, w), { frisch: () => { w.value = lies() } })
+}
+/** Hintergründe, die sich abwechseln. */
 function maleFarben(): void {
+  const { farben } = wahl
   const mehr = neu('button', { type: 'button', className: 'knopf', textContent: 'Farbe dazu', hidden: farben.length > 5 })
   mehr.onclick = () => { farben.push(VORSCHLAEGE.find((f) => !farben.includes(f)) ?? '#444444'); maleFarben() }
   $('farben').replaceChildren(...farben.map((f, i) => {
-    const w = neu('input', { type: 'color', value: f, sage: `Farbe ${i + 1} ändern` })
+    const w = neu('input', { type: 'color', value: f, sage: `Hintergrund ${i + 1} ändern` })
     w.oninput = () => { farben[i] = w.value; maleStil(i) }
-    const x = neu('button', { type: 'button', textContent: '×', hidden: farben.length < 2, sage: `Farbe ${i + 1} entfernen` })
+    const x = neu('button', { type: 'button', textContent: '×', hidden: farben.length < 2, sage: `Hintergrund ${i + 1} entfernen` })
     x.onclick = () => { farben.splice(i, 1); maleFarben() }
     return neu('span', { className: 'farbe' }, w, x)
   }), mehr)
+  maleFarbtabelle()
   maleStil(farben.length - 1)
 }
-/** Je Zeitraum ein Farbfeld. Gezeigt wird nur, was in den angekreuzten Listen vorkommt. */
-function maleZeitraeume(): void {
+const beispiel = (z: number) => ({ jahr: z ? String(z + (z < 1900 ? 50 : 5)) : '1818', itunes: '', titel: '', interpret: '' })
+/** Zeilen: alle Karten oder ein Jahrzehnt. Spalten: Hintergrund, Jahr, Interpret, Lied. */
+function maleFarbtabelle(): void {
+  const teile = wahl.stil === 'eigen' ? TEILE.slice(1) : TEILE
+  const felder: { frisch(): void }[] = []
+  const zeile = (name: string, z: number, setze: (t: Teil, f: string) => void) => [neu('b', { textContent: name }), ...teile.map((t) => {
+    const feld = farbfeld(`${TEILNAMEN[t]}, ${name}`, () => rueckfarben(wahl, beispiel(z), 0)[t], (f) => { setze(t, f); if (z) gezeigt = z; felder.forEach((x) => { if (x !== feld) x.frisch() }); maleStil() })
+    felder.push(feld)
+    return feld
+  })]
+  const kopf = [neu('span'), ...teile.map((t) => neu('span', { className: 'kopf', textContent: TEILNAMEN[t] }))]
+  $('farbtabelle').classList.toggle('ohne', wahl.stil === 'eigen')
+  if (wahl.stil !== 'bunt') return $('farbtabelle').replaceChildren(...kopf, ...zeile(wahl.stil === 'eigen' ? 'Schrift' : 'Alle Karten', 0, (t, f) => { wahl.alle[t] = f }))
   const da = new Set(songsAus(p.listen, [...angekreuzt]).filter((s) => jahrGueltig(s.jahr)).map((s) => zeitraum(Number(s.jahr))))
   const alle = da.size ? [...da].sort((a, b) => a - b) : [1960, 1970, 1980, 1990, 2000, 2010, 2020]
-  const zurueck = neu('button', { type: 'button', className: 'text', textContent: 'Farben zurücksetzen', hidden: !Object.keys(jahrzehnte).length })
-  zurueck.onclick = () => { jahrzehnte = {}; maleZeitraeume(); maleStil() }
-  $('zeitraeume').replaceChildren(...alle.map((z) => {
-    const w = neu('input', { type: 'color', value: jahrzehnte[z] ?? standardfarbe(z), sage: `Farbe für ${zeitraumName(z)}` })
-    w.onfocus = () => { gezeigterZeitraum = z; maleStil() }
-    w.oninput = () => { jahrzehnte[z] = w.value; gezeigterZeitraum = z; zurueck.hidden = false; maleStil() }
-    return neu('label', {}, neu('span', { className: 'farbe' }, w), zeitraumName(z))
-  }), zurueck)
+  if (!alle.includes(gezeigt)) gezeigt = alle[alle.length - 1]
+  const setze = (z: number, t: Teil, f: string) => { (wahl.jahrzehnte[z] ??= {})[t] = f }
+  $('farbtabelle').replaceChildren(...kopf, ...zeile('Alle auf einmal', 0, (t, f) => alle.forEach((z) => setze(z, t, f))),
+    ...alle.flatMap((z) => zeile(zeitraumName(z), z, (t, f) => setze(z, t, f))))
 }
 function maleStil(nr = 0): void {
-  const wahl = stil()
-  $('farben').hidden = $('farbhinweis').hidden = wahl !== 'eigen'
-  $('zeitraeume').hidden = wahl !== 'bunt'
+  $('farben').hidden = wahl.stil !== 'eigen'
   const r = $('rueck')
-  const jahr = wahl === 'bunt' && gezeigterZeitraum !== 1810 ? String(gezeigterZeitraum + (gezeigterZeitraum < 1900 ? 50 : 5)) : '1818'
-  const f = rueckfarben({ stil: wahl, farben, jahrzehnte }, { jahr, itunes: '' }, nr)
+  const karte = beispiel(wahl.stil === 'bunt' ? gezeigt : 0)
+  const f = rueckfarben(wahl, karte, nr)
+  const [zahl, interpret, titel] = [r.querySelector('strong')!, r.querySelector('b')!, r.querySelector('i')!]
   r.style.background = f.grund
-  r.style.color = f.text
-  r.querySelector('strong')!.style.color = f.zahl
-  r.querySelector('strong')!.textContent = jahr
-  r.querySelector('b')!.textContent = jahr === '1818' ? 'Wiener Sängerknaben' : 'Interpret'
-  r.querySelector('i')!.textContent = jahr === '1818' ? 'Stille Nacht' : 'Titel'
-  $('vorn').style.borderColor = $('vorschau').style.color = rahmenfarbe(wahl, farben)
+  ;[zahl.style.color, interpret.style.color, titel.style.color] = [f.zahl, f.interpret, f.titel]
+  zahl.textContent = karte.jahr
+  interpret.textContent = karte.jahr === '1818' ? 'Wiener Sängerknaben' : 'Interpret'
+  titel.textContent = karte.jahr === '1818' ? 'Stille Nacht' : 'Lied'
+  $('vorn').style.borderColor = $('vorschau').style.color = rahmenfarbe(wahl)
+  $('lesbar').hidden = !schlechtLesbar(f)
+  $('standard').hidden = !Object.keys(wahl.stil === 'bunt' ? wahl.jahrzehnte : wahl.alle).length
 }
-document.querySelectorAll<HTMLInputElement>('[name=stil]').forEach((r) => { r.onchange = () => maleStil() })
+document.querySelectorAll<HTMLInputElement>('[name=stil]').forEach((r) => { r.onchange = () => { wahl.stil = r.value as Stil; maleFarbtabelle(); maleStil() } })
 
 function formular(s: KartenSet | null): void {
   bearbeitet = s
@@ -533,9 +552,9 @@ function formular(s: KartenSet | null): void {
   $('abbrechen').hidden = !s
   eingabe('name').value = s?.name ?? ''
   zeichen = [...(s?.zeichen ?? ['note'])]
-  farben = s?.farben.length ? [...s.farben] : ['#7a1f3d']
-  jahrzehnte = { ...s?.jahrzehnte }
-  gezeigterZeitraum = 1810
+  wahl = leereWahl()
+  if (s) wahl = { ...wahl, ...structuredClone({ stil: s.stil, alle: s.alle ?? {}, jahrzehnte: s.jahrzehnte ?? {}, einzeln: s.einzeln ?? {} }), farben: s.farben.length ? [...s.farben] : wahl.farben }
+  gezeigt = 0
   eingabe('mischen').checked = s?.mischen ?? true
   document.querySelector<HTMLInputElement>(`[name=stil][value=${s?.stil ?? 'gruen'}]`)!.checked = true
   if (s) { angekreuzt.clear(); s.listen.forEach((l) => angekreuzt.add(l)) }
@@ -545,16 +564,16 @@ function formular(s: KartenSet | null): void {
   maleFarben()
 }
 $('abbrechen').onclick = () => { angekreuzt.clear(); formular(null) }
-$('form').onsubmit = (e) => {
-  e.preventDefault()
+$('form').onsubmit = (e) => { e.preventDefault(); speichereSet() }
+function speichereSet(): KartenSet | undefined {
   const name = eingabe('name').value.trim()
   const listen = p.listen.map((l) => l.id).filter((id) => angekreuzt.has(id))
   const fehler = !name ? 'Gib dem Set einen Namen.' : !listen.length ? 'Kreuz links mindestens eine Liste an.'
     : p.sets.some((s) => s !== bearbeitet && s.name.toLowerCase() === name.toLowerCase()) ? 'Ein Set mit diesem Namen gibt es schon.'
       : !songsAus(p.listen, listen).length ? 'In den gewählten Listen sind noch keine Lieder.' : ''
   zeige('formfehler', fehler)
-  if (fehler) return
-  const daten = { name, listen, zeichen: zeichen.length ? [...zeichen] : ['note'], stil: stil(), farben: [...farben], jahrzehnte: { ...jahrzehnte }, mischen: eingabe('mischen').checked }
+  if (fehler) return undefined
+  const daten = { name, listen, zeichen: zeichen.length ? [...zeichen] : ['note'], ...structuredClone(wahl), mischen: eingabe('mischen').checked }
   let s = bearbeitet
   if (s) Object.assign(s, daten)
   else p.sets.push((s = { id: neueId(), ...daten }))
@@ -565,6 +584,7 @@ $('form').onsubmit = (e) => {
   zeige('setmeldung')
   $('t3').scrollIntoView({ block: 'nearest' })
   void sucheFehlende(songsAus(p.listen, s.listen))
+  return s
 }
 
 // --- Sets drucken ---
@@ -591,7 +611,7 @@ function maleSets(): void {
       neu('div', { className: 'zeile' },
         !!offen && !laeuft && tu('Weitersuchen', () => sucheFehlende(songsAus(p.listen, s.listen)), 'knopf haupt'),
         !!gut && pdf(true), !!gut && pdf(false),
-        !!gut && tu('Karten färben', () => zeigeFaerben(s)),
+        !!songs.length && tu('Karten färben', () => zeigeFaerben(s)),
         tu('Ändern', () => { formular(s); $('form').scrollIntoView({ block: 'start' }) }),
         tu('Löschen', async () => {
           if (!await frage(`Set „${s.name}“ löschen? Deine Listen bleiben erhalten.`, 'Löschen')) return
@@ -625,54 +645,68 @@ async function drucke(s: KartenSet, farbig: boolean): Promise<void> {
 
 // --- Karten einzeln färben ---
 
-let gefaerbt: KartenSet | null = null
-let topf = FARBEN[2]
+let gefaerbt: KartenSet
+let markiert = new Set<Song>()
+let kacheln: { song: Song; male(): void }[] = []
+let kartenfelder: { frisch(): void }[] = []
+const kartennr = new Map<Song, number>()
 function zeigeFaerben(s: KartenSet): void {
   gefaerbt = s
   s.einzeln ??= {}
+  markiert = new Set()
+  kartennr.clear()
+  imDruck(s).forEach((song, nr) => kartennr.set(song, nr))
   $('faerbtitel').textContent = `Karten in „${s.name}“ färben`
   eingabe('kartensuche').value = ''
-  maleToepfe()
+  const eine = () => [...markiert][0]
+  const felder = TEILE.map((t) => farbfeld(`${TEILNAMEN[t]} der gewählten Karten`, () => (eine() ? rueckfarben(s, eine(), kartennr.get(eine()) ?? 0)[t] : '#000000'), (f) => {
+    for (const song of markiert) {
+      const neuer: Farbsatz = { ...einzelfarben(s, song), [t]: f }
+      s.einzeln![farbschluessel(song)] = neuer
+    }
+    kartenfelder.forEach((x) => { if (x !== felder[TEILE.indexOf(t)]) x.frisch() })
+    nachFarbe()
+  }))
+  kartenfelder = felder
+  $('kartenfarben').replaceChildren(...TEILE.map((t) => neu('span', { className: 'kopf', textContent: TEILNAMEN[t] })), ...felder)
   maleWand()
   dialog('faerben').showModal()
 }
-function maleToepfe(): void {
-  $('toepfe').replaceChildren(...FARBEN.map((f) => {
-    const k = neu('button', { type: 'button', className: 'topf', sage: `Farbe ${f}` })
-    k.style.background = f
-    k.setAttribute('aria-pressed', String(f === topf))
-    k.onclick = () => { topf = f; maleToepfe() }
-    return k
-  }))
-  eingabe('topf').classList.toggle('an', !FARBEN.includes(topf))
-  if (!FARBEN.includes(topf)) eingabe('topf').value = topf
+function nachFarbe(): void {
+  kacheln.forEach((k) => k.male())
+  maleAuswahlleiste()
+  sichereGleich()
 }
-const nimmTopf = () => { topf = eingabe('topf').value; maleToepfe() }
-eingabe('topf').oninput = nimmTopf
-eingabe('topf').onclick = nimmTopf
 function maleWand(): void {
-  const s = gefaerbt!
+  const s = gefaerbt
   const wort = eingabe('kartensuche').value.trim().toLowerCase()
-  const karten = imDruck(s).map((song, nr) => ({ song, nr })).filter(({ song }) => `${song.titel} ${song.interpret} ${song.jahr}`.toLowerCase().includes(wort))
-    .sort((a, b) => Number(a.song.jahr) - Number(b.song.jahr))
-  $('kartenwand').replaceChildren(...(karten.length ? karten.map(({ song, nr }) => {
-    const k = neu('button', { type: 'button', title: `${song.titel} – ${song.interpret}` }, neu('span', { textContent: song.interpret }), neu('strong', { textContent: song.jahr }), neu('span', { textContent: song.titel }))
+  const songs = songsAus(p.listen, s.listen).filter((x) => jahrGueltig(x.jahr) && `${x.titel} ${x.interpret} ${x.jahr}`.toLowerCase().includes(wort))
+    .sort((a, b) => Number(a.jahr) - Number(b.jahr))
+  kacheln = []
+  $('kartenwand').replaceChildren(...(songs.length ? songs.map((song) => {
+    const [interpret, zahl, titel] = [neu('span', { textContent: song.interpret.split(' | ')[0] }), neu('strong', { textContent: song.jahr }), neu('span', { textContent: song.titel.split(' | ')[0] })]
+    const k = neu('button', { type: 'button', title: `${titel.textContent} – ${interpret.textContent}` }, interpret, zahl, titel)
     const male = () => {
-      const f = rueckfarben(s, song, nr)
+      const f = rueckfarben(s, song, kartennr.get(song) ?? 0)
       k.style.background = f.grund
-      k.style.color = f.text
-      k.querySelector('strong')!.style.color = f.zahl
-      k.setAttribute('aria-pressed', String(song.itunes in s.einzeln!))
+      ;[interpret.style.color, zahl.style.color, titel.style.color] = [f.interpret, f.zahl, f.titel]
+      k.setAttribute('aria-pressed', String(markiert.has(song)))
     }
-    k.onclick = () => {
-      if (s.einzeln![song.itunes] === topf) delete s.einzeln![song.itunes]
-      else s.einzeln![song.itunes] = topf
-      male()
-      sichereGleich()
-    }
+    k.onclick = () => { if (!markiert.delete(song)) markiert.add(song); male(); kartenfelder.forEach((x) => x.frisch()); maleAuswahlleiste() }
+    kacheln.push({ song, male })
     male()
     return k
-  }) : [neu('p', { className: 'leise', textContent: 'Keine Karte gefunden.' })]))
+  }) : [neu('p', { className: 'leise', textContent: 'Keine Karte gefunden. Karten ohne Jahr stehen hier nicht.' })]))
+  maleAuswahlleiste()
+}
+function maleAuswahlleiste(): void {
+  const n = markiert.size
+  $('gewaehlt').textContent = n ? `${anzahl(n, 'Karte', 'Karten')} gewählt` : 'Keine Karte gewählt'
+  $('kartenfarben').querySelectorAll('input').forEach((i) => { i.disabled = !n })
+  $('kartestandard').hidden = ![...markiert].some((x) => einzelfarben(gefaerbt, x))
+  $('kartelesbar').hidden = ![...markiert].some((x) => schlechtLesbar(rueckfarben(gefaerbt, x, kartennr.get(x) ?? 0)))
+  const alle = kacheln.length > 0 && kacheln.every((k) => markiert.has(k.song))
+  $('allewaehlen').textContent = alle ? 'Auswahl aufheben' : 'Alle auswählen'
 }
 eingabe('kartensuche').oninput = maleWand
 
@@ -723,13 +757,20 @@ const aktionen: Record<string, () => unknown> = {
     if (profile.length) oeffne(profile[0])
     else willkommen()
   },
-  'farben-weg': async () => {
-    const n = Object.keys(gefaerbt!.einzeln!).length
-    if (!n || !await frage(`${anzahl(n, 'einzeln gefärbte Karte', 'einzeln gefärbte Karten')} zurücksetzen?`, 'Zurücksetzen')) return
-    gefaerbt!.einzeln = {}
-    sichereGleich()
-    maleWand()
+  einzeln: () => { const s = speichereSet(); if (s) zeigeFaerben(s) },
+  'farben-standard': () => { if (wahl.stil === 'bunt') wahl.jahrzehnte = {}; else wahl.alle = {}; maleFarbtabelle(); maleStil() },
+  'alle-waehlen': () => {
+    const alle = kacheln.every((k) => markiert.has(k.song))
+    kacheln.forEach((k) => { if (alle) markiert.delete(k.song); else markiert.add(k.song); k.male() })
+    kartenfelder.forEach((x) => x.frisch())
+    maleAuswahlleiste()
   },
+  'karte-standard': () => {
+    for (const x of markiert) for (const k of [farbschluessel(x), schluessel(x)[0]]) delete gefaerbt.einzeln![k]
+    kartenfelder.forEach((x) => x.frisch())
+    nachFarbe()
+  },
+  aktualisieren: () => { clearTimeout(uhr); sichere(); void speichert.then(() => ladeNeueVersion(true)); setTimeout(() => location.reload(), 2500) },
   druck: () => {
     eingabe('kurz').checked = p.druck.duplex === 'kurze_kante'
     eingabe('vx').value = String(p.druck.versatzX)
@@ -759,6 +800,16 @@ eingabe('profildatei').onchange = async () => {
     zeige(start ? 'neufehler' : 'allgemein', meldung(e))
   }
 }
+// Diese Seite wird oft direkt geöffnet. Frisch geladen holt sie sich die neue Version selbst, später fragt sie.
+const geladen = Date.now()
+const ladeNeueVersion = registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    if (Date.now() - geladen < 8000 && !laeuft && !document.querySelector('dialog[open]')) void ladeNeueVersion(true)
+    else $('neuversion').hidden = false
+  },
+})
+
 function maleAlles(): void { maleListen(); maleSets(); if (offeneListe) maleSongs() }
 
 { // Muster für die Kartenvorschau, kein echter QR-Code

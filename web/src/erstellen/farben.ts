@@ -1,4 +1,5 @@
-import type { Farbwahl, Song, Stil } from './daten'
+import { schluessel } from './abgleich'
+import type { Farbsatz, Farbwahl, Song } from './daten'
 
 export const SCHWARZ = '#111111'
 export const GRUEN = '#14302b'
@@ -14,8 +15,11 @@ export const kontrast = (a: string, b: string): number => {
   return (h + 0.05) / (d + 0.05)
 }
 export const schriftfarbe = (grund: string): string => (kontrast('#ffffff', grund) >= kontrast(SCHWARZ, grund) ? '#ffffff' : SCHWARZ)
-/** Sehr helle Farben wären als Rahmen auf Weiß kaum zu sehen. */
-export const rahmenfarbe = (stil: Stil, farben: string[]): string => (stil === 'eigen' && kontrast(farben[0], '#ffffff') >= 3 ? farben[0] : GRUEN)
+/** Rahmen vorne, bei allen Karten gleich. Sehr helle Farben wären auf Weiß kaum zu sehen. */
+export function rahmenfarbe(f: Farbwahl): string {
+  const wunsch = f.stil === 'eigen' ? f.farben[0] : f.stil === 'gruen' ? f.alle?.grund : undefined
+  return wunsch && kontrast(wunsch, '#ffffff') >= 3 ? wunsch : GRUEN
+}
 
 /**
  * Wo QR-Code und Zeichen auf der Vorderseite sitzen, als Anteil der Kartengröße.
@@ -33,10 +37,23 @@ export const zeitraum = (jahr: number): number => (jahr >= 1900 ? Math.floor(jah
 export const zeitraumName = (z: number): string => (z >= 1900 ? `${z}er` : `${z / 100 + 1}. Jh.`)
 export const standardfarbe = (z: number): string => (z >= 1930 ? FARBEN[(z / 10) % 10] : '#3a3a3a')
 
-/** Farben einer Rückseite. `nr` ist die Position im Druck. Einzeln gefärbte Karten gehen immer vor. */
-export function rueckfarben(f: Farbwahl, s: Pick<Song, 'jahr' | 'itunes'>, nr: number): { grund: string; text: string; zahl: string } {
+type Karte = Pick<Song, 'jahr' | 'itunes' | 'titel' | 'interpret'>
+/** Unter welchem Schlüssel die Farbe einer einzelnen Karte steht. */
+export const farbschluessel = (s: Karte): string => s.itunes || schluessel(s)[0]
+export const einzelfarben = (f: Farbwahl, s: Karte): Farbsatz | undefined => f.einzeln?.[farbschluessel(s)] ?? f.einzeln?.[schluessel(s)[0]]
+
+/** Farben einer Rückseite. `nr` ist die Position im Druck. Einzelne Karte geht vor Jahrzehnt, das vor dem Rest. */
+export function rueckfarben(f: Farbwahl, s: Karte, nr: number): Required<Farbsatz> {
   const z = zeitraum(Number(s.jahr))
-  const grund = f.einzeln?.[s.itunes] ?? (f.stil === 'eigen' ? f.farben[nr % f.farben.length] : f.stil === 'bunt' ? f.jahrzehnte?.[z] ?? standardfarbe(z) : '')
-  if (!grund) return { grund: GRUEN, text: '#f4ead5', zahl: '#ff7a45' }
-  return { grund, text: schriftfarbe(grund), zahl: schriftfarbe(grund) }
+  const einzeln = einzelfarben(f, s) ?? {}
+  const gruppe = (f.stil === 'bunt' ? f.jahrzehnte?.[z] : f.alle) ?? {}
+  const grund = einzeln.grund ?? (f.stil === 'eigen' ? f.farben[nr % f.farben.length] : gruppe.grund ?? (f.stil === 'bunt' ? standardfarbe(z) : GRUEN))
+  const schrift = grund === GRUEN ? '#f4ead5' : schriftfarbe(grund)
+  return {
+    grund,
+    zahl: einzeln.zahl ?? gruppe.zahl ?? (grund === GRUEN ? '#ff7a45' : schrift),
+    interpret: einzeln.interpret ?? gruppe.interpret ?? schrift,
+    titel: einzeln.titel ?? gruppe.titel ?? schrift,
+  }
 }
+export const schlechtLesbar = (f: Required<Farbsatz>): boolean => [f.zahl, f.interpret, f.titel].some((t) => kontrast(t, f.grund) < 2.5)
