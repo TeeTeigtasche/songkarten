@@ -58,13 +58,14 @@ label.wahl { display: flex; gap: .55rem; align-items: center; cursor: pointer; }
 .farbe input { width: 100%; height: 100%; padding: 0; border: 2px solid var(--papier); border-radius: .7rem; background: none; cursor: pointer; overflow: hidden; }
 .farbe input::-webkit-color-swatch-wrapper { padding: 0; } .farbe input::-webkit-color-swatch { border: 0; } .farbe input::-moz-color-swatch { border: 0; }
 .farbe button { position: absolute; top: -.5rem; right: -.5rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--papier); color: var(--nacht); font-size: .9rem; line-height: 1; padding: 0; }
-.karten { display: grid; gap: .8rem; }
+.karten { display: grid; gap: .8rem; align-content: start; }
 @media (max-width: 40rem) { .karten { grid-template-columns: 1fr 1fr; } }
 .karte { width: 11rem; max-width: 100%; aspect-ratio: 1; background: #fff; border-radius: .35rem; padding: 5%; color: var(--nacht); }
 .karte > div { height: 100%; border-radius: .75rem; display: flex; flex-direction: column; align-items: center; text-align: center; }
 .vorn > div { border: 2.5px solid var(--nacht); justify-content: space-between; padding: 5% 0 4%; }
-.vorn svg.qr { width: 71%; }
-.vorn .reihe { display: flex; gap: .25rem; font-size: .84rem; }
+
+.vorn { position: relative; }
+.vorn .qr, .vorn .zeichen { position: absolute; }
 .hinten > div { color: #fff; justify-content: space-evenly; padding: .5rem; line-height: 1.15; }
 .hinten b { font-size: .8rem; } .hinten strong { font-size: 2.7rem; line-height: 1; font-weight: 800; } .hinten i { font-size: .75rem; font-style: normal; }
 
@@ -124,6 +125,26 @@ dialog .liste { background: var(--flaeche); }
 .songs .knapp:hover { background: var(--linie); color: var(--papier); }
 .hoeren { width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 50%; background: var(--linie); font-size: .8rem; }
 .hoeren.an { background: var(--signal); color: var(--tinte); }
+.zeitraeume { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); gap: .5rem; margin-top: .2rem; }
+.zeitraeume label { display: grid; gap: .2rem; justify-items: start; font-size: .9rem; color: var(--moos); cursor: pointer; }
+.zeitraeume .farbe { width: 100%; height: 2.2rem; }
+.zeitraeume .text { grid-column: 1 / -1; justify-self: start; }
+.topf { width: 2.6rem; height: 2.6rem; border-radius: .7rem; border: 2px solid transparent; }
+.topf[aria-pressed='true'], #topf.an { box-shadow: 0 0 0 2px var(--nacht), 0 0 0 5px var(--signal); }
+.kartenwand { overflow: auto; flex: 1; min-height: 40vh; display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .5rem; align-content: start; padding: .3rem; }
+.kartenwand button { height: 8.4rem; border-radius: .7rem; padding: .5rem; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto 1fr; justify-items: center; align-items: center; line-height: 1.15; font-size: .8rem; overflow: hidden; border: 2px solid transparent; }
+.kartenwand button[aria-pressed='true'] { border-color: var(--papier); }
+.kartenwand span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.kartenwand strong { font-size: 1.9rem; line-height: 1; font-weight: 800; }
+dialog.mittel { width: min(42rem, calc(100vw - 2rem)); overflow: auto; }
+.schritte { margin: 0; padding: 0; list-style: none; counter-reset: schritt; display: grid; gap: 1.3rem; }
+.schritte li { counter-increment: schritt; display: grid; gap: .5rem; padding-left: 2.6rem; position: relative; justify-items: start; }
+.schritte li::before { content: counter(schritt); position: absolute; left: 0; top: 0; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: var(--papier); color: var(--nacht); display: grid; place-items: center; font-weight: 800; }
+.schritte .beschriftung, .schritte textarea { width: 100%; }
+summary { cursor: pointer; font-weight: 600; padding: .3rem 0; }
+.innenteil { display: grid; gap: .6rem; justify-items: start; padding: .5rem 0 .6rem; }
+input[type=url], textarea, select { font: inherit; color: inherit; background: var(--rille); border: 1.5px solid var(--linie); border-radius: .7rem; padding: .6rem .8rem; width: 100%; min-width: 0; }
+textarea { resize: vertical; } select { width: auto; } textarea::placeholder { color: #7f9f90; }
 .mass { flex: 1 1 10rem; }
 input[type=number] { background: var(--rille); border: 1.5px solid var(--linie); border-radius: .7rem; padding: .6rem .8rem; width: 100%; }
 @media (max-width: 40rem) {
@@ -132,6 +153,7 @@ input[type=number] { background: var(--rille); border: 1.5px solid var(--linie);
   h1 { font-size: 2.2rem; }
   .karte { width: 100%; }
   dialog { padding: 1rem; width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
+  dialog.mittel { width: 100vw; }
   dialog.schmal { height: auto; width: calc(100vw - 2rem); border-radius: 1.1rem; }
   .auswahl { height: auto; flex: 1; }
   .songs li { grid-template-columns: auto minmax(0, 1fr) 4.6rem auto; column-gap: .4rem; }

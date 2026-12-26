@@ -4,8 +4,8 @@ import { encode } from 'uqr'
 import fettUrl from '../../../generator/schriften/DejaVuSansCondensed-Bold.ttf?url'
 import normalUrl from '../../../generator/schriften/DejaVuSansCondensed.ttf?url'
 import { kartentext } from './abgleich'
-import { SYMBOLE, type Druck, type Song, type Stil } from './daten'
-import { FARBEN, GRUEN, rahmenfarbe, schriftfarbe, SCHWARZ } from './farben'
+import { SYMBOLE, type Druck, type Farbwahl, type Song } from './daten'
+import { rahmenfarbe, rueckfarben, SCHWARZ, vorderseite } from './farben'
 
 const [BREITE, HOEHE, RAND, FELD, G] = [210, 297, 8, 3, 60]
 const PT = 25.4 / 72
@@ -125,7 +125,7 @@ export function qrText(s: Song, adresse: string): string {
   return `${adresse.split('#')[0].replace(/\/$/, '')}/#K1.${s.spotify || '-'}.-.${s.itunes || '-'}`
 }
 
-export interface Aussehen { zeichen: string[]; stil: Stil; farben: string[]; farbig: boolean; druck: Druck; adresse: string; titel: string }
+export interface Aussehen extends Farbwahl { zeichen: string[]; farbig: boolean; druck: Druck; adresse: string; titel: string }
 
 export async function kartenPdf(songs: Song[], a: Aussehen, fortschritt: (seite: number, gesamt: number) => void = () => {}): Promise<Blob> {
   const doc = await leinwand(a.titel)
@@ -134,19 +134,21 @@ export async function kartenPdf(songs: Song[], a: Aussehen, fortschritt: (seite:
   const rahmen = a.farbig ? rahmenfarbe(a.stil, a.farben) : SCHWARZ
   const breite = (stil: string) => (s: string, gr: number) => doc.setFont('Karte', stil).setFontSize(gr).getTextWidth(s)
 
+  const ort = vorderseite(a.zeichen.length)
   const vorne = (s: Song, x: number, y: number) => {
     doc.setDrawColor(rahmen).setLineWidth(a.farbig ? 0.9 : 0.3)
     doc.roundedRect(x + FELD, y + FELD, G - 2 * FELD, G - 2 * FELD, 4, 4, 'S')
     a.zeichen.forEach((z, i) => {
-      const [mx, my] = [x + G / 2 + (i - (a.zeichen.length - 1) / 2) * G * 0.14, y + G * 0.875]
+      const [mx, my] = [x + G * ort.plaetze[i][0], y + G * ort.plaetze[i][1]]
+      const g = G * ort.groesse
       const bild = bilder.get(z)
-      if (bild) doc.addImage(bild, 'PNG', mx - G * 0.054, my - G * 0.054, G * 0.108, G * 0.108, z, 'FAST')
-      else symbol(doc, z, mx, my, G * 0.085, rahmen)
+      if (bild) doc.addImage(bild, 'PNG', mx - g / 2, my - g / 2, g, g, z, 'FAST')
+      else symbol(doc, z, mx, my, g * 0.8, rahmen)
     })
     const { data, size } = encode(qrText(s, a.adresse), { ecc: 'M', border: 0 })
-    const seite = G * 0.64
+    const seite = G * ort.qr
     const m = seite / size
-    const [qx, qy] = [x + (G - seite) / 2, y + G * 0.12]
+    const [qx, qy] = [x + (G - seite) / 2, y + G * ort.oben]
     doc.setFillColor('#000000')
     data.forEach((reihe, z) => {
       for (let i = 0; i < size; i++) {
@@ -160,13 +162,11 @@ export async function kartenPdf(songs: Song[], a: Aussehen, fortschritt: (seite:
     doc.fill()
   }
   const hinten = (s: Song, x: number, y: number, nr: number) => {
-    const eigen = a.stil === 'eigen' ? a.farben[nr % a.farben.length] : ''
-    const jahr = Number(s.jahr)
-    const grund = eigen || (a.stil === 'gruen' ? GRUEN : jahr >= 1930 ? FARBEN[Math.floor(jahr / 10) % 10] : '#3a3a3a')
     let [text, zahl] = [SCHWARZ, SCHWARZ]
     if (a.farbig) {
-      doc.setFillColor(grund).roundedRect(x + FELD, y + FELD, G - 2 * FELD, G - 2 * FELD, 4, 4, 'F')
-      ;[text, zahl] = eigen ? [schriftfarbe(eigen), schriftfarbe(eigen)] : a.stil === 'gruen' ? ['#f4ead5', '#ff7a45'] : ['#ffffff', '#ffffff']
+      const f = rueckfarben(a, s, nr)
+      doc.setFillColor(f.grund).roundedRect(x + FELD, y + FELD, G - 2 * FELD, G - 2 * FELD, 4, 4, 'F')
+      ;({ text, zahl } = f)
     }
     const block = (t: string, stil: string, start: number, mitte: number, max: number, farbe: string) => {
       const [reihen, gr] = umbrechen(t, breite(stil), start, 6, G - 2 * FELD - 5, max)

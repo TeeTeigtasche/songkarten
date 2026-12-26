@@ -4,13 +4,13 @@ import { titelSaeubern, WAHL } from './abgleich'
 import { neuerSong, type Song } from './daten'
 
 const FELDER = {
-  uri: ['track uri', 'spotify id', 'spotify uri', 'track id'],
-  titel: ['track name', 'titel', 'title', 'song', 'track'],
+  uri: ['track uri', 'spotify id', 'spotify uri', 'spotify track id', 'track id'],
+  titel: ['track name', 'titel', 'title', 'song', 'song title', 'track'],
   interpret: ['artist name s', 'künstlername n', 'artist name', 'artist names', 'interpret', 'artist', 'künstler'],
-  dauer: ['track duration ms', 'track dauer ms', 'duration ms'],
+  dauer: ['track duration ms', 'track dauer ms', 'duration ms', 'duration', 'time'],
   jahr: ['jahr', 'year'],
   itunes: ['itunes id'],
-  datum: ['album release date', 'veröffentlichungsdatum des albums', 'release date'],
+  datum: ['album release date', 'veröffentlichungsdatum des albums', 'release date', 'album date'],
 }
 type Feld = keyof typeof FELDER
 
@@ -32,6 +32,40 @@ export function zeilen(text: string, trenner: string): string[][] {
   }
   ende()
   return alle
+}
+
+/** Millisekunden oder „3:45“. */
+function dauerAus(w: string): number {
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(w)
+  return m ? ((Number(m[1] ?? 0) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 : /^\d{4,}$/.test(w) ? Number(w) : 0
+}
+
+/** Adresse einer Spotify-Playlist ohne Anhängsel, oder null. */
+export function playlistLink(text: string): string | null {
+  const m = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:user\/[^/\s]+\/)?playlist\/|spotify:(?:user:[^:\s]+:)?playlist:)([A-Za-z0-9]{22})/.exec(text)
+  if (m) return `https://open.spotify.com/playlist/${m[1]}`
+  return /https:\/\/spotify\.link\/\w+/.exec(text)?.[0] ?? null
+}
+
+export type Folge = 'interpret-titel' | 'titel-interpret'
+/** Eingefügter Text: eine CSV oder ein Lied pro Zeile, etwa „Interpret - Titel“. */
+export function liesText(text: string, folge: Folge): Song[] {
+  const alle = text.replace(/^\ufeff/, '').split(/\r?\n/).map((z) => z.trim()).filter(Boolean)
+  if (!alle.length) throw new Error('Füge zuerst die Liederliste ein.')
+  if (alle.every((z) => /^(https:\/\/open\.spotify\.com\/|spotify:)/.test(z))) {
+    throw new Error(alle.length === 1 && playlistLink(alle[0]) ? 'Das ist der Link zur Playlist, nicht die Liederliste. Hol sie dir oben über Exportify.' : 'Das sind nur Links ohne Titel. Hol dir die Liste oben über Exportify.')
+  }
+  try {
+    return liesCsv('Text', new TextEncoder().encode(alle.join('\n')))
+  } catch { /* keine CSV, also Zeile für Zeile */ }
+  const songs = alle.flatMap((z) => {
+    const m = /^(?:\d{1,4}[.)]\s+)?(.+?)(?:\s+[-–—]\s+|\t+)(.+)$/.exec(z)
+    if (!m) return []
+    const [interpret, titel] = folge === 'interpret-titel' ? [m[1], m[2]] : [m[2], m[1]]
+    return [neuerSong({ titel: titelSaeubern(titel), interpret: interpret.trim() })]
+  })
+  if (!songs.length) throw new Error('Darin erkenne ich keine Lieder. Jede Zeile braucht Interpret und Titel, getrennt durch „ - “.')
+  return songs
 }
 
 export function liesCsv(name: string, inhalt: Uint8Array): Song[] {
@@ -59,7 +93,7 @@ export function liesCsv(name: string, inhalt: Uint8Array): Song[] {
       itunes: /^\d{1,15}$/.test(w('itunes')) ? w('itunes') : '',
       spotify: /^(?:spotify:track:|https:\/\/open\.spotify\.com\/track\/)?([A-Za-z0-9]{22})(?:\?.*)?$/.exec(w('uri'))?.[1] ?? '',
       datum: w('datum'),
-      dauer: /^\d+$/.test(w('dauer')) ? Number(w('dauer')) : 0,
+      dauer: dauerAus(w('dauer')),
     }))
   }
   if (!songs.length) throw new Error(`In „${name}“ stehen keine Songs.`)

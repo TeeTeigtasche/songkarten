@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest'
 import { besterTreffer, kartentext, mische, normal, ohneDoppelte, songsAus, titelPasst, titelSaeubern, type Treffer } from './abgleich'
-import { alsCsv, liesCsv } from './csv'
+import { alsCsv, liesCsv, liesText, playlistLink } from './csv'
 import { neuerSong, neuesProfil, profilAlsDatei, profilAusDatei } from './daten'
 import { JE_SEITE, platz, qrText, umbrechen } from './pdf'
-import { rahmenfarbe, schriftfarbe } from './farben'
+import { rahmenfarbe, rueckfarben, schriftfarbe, vorderseite, zeitraum, zeitraumName } from './farben'
 import { Sucher } from './suche'
 import { leseKarte } from '../karte'
 
@@ -34,6 +34,18 @@ test('liest und schreibt CSV', () => {
   expect([e.spotify, e.titel, e.interpret, e.datum, e.dauer]).toEqual(['1234567890123456789012', 'Lied', 'A, B', '1999-01-02', 2000])
   expect(liesCsv('x', new Uint8Array([...bytes('Titel;Interpret\nGr'), 0xfc, ...bytes('n;X\n')]))[0].titel).toBe('Grün')
   expect(() => liesCsv('x', bytes('a;b\n1;2\n'))).toThrow('keine Spalten')
+})
+test('erkennt Playlist-Links und eingefügte Listen', () => {
+  const id = '37i9dQZF1DXcBWIGoYBM5M'
+  for (const l of [`https://open.spotify.com/playlist/${id}?si=abc`, `https://open.spotify.com/intl-de/playlist/${id}`, `spotify:playlist:${id}`]) expect(playlistLink(l)).toBe(`https://open.spotify.com/playlist/${id}`)
+  expect(playlistLink(`https://open.spotify.com/track/${id}`)).toBeNull()
+  const kurz = (t: string, f: 'interpret-titel' | 'titel-interpret' = 'interpret-titel') => liesText(t, f).map((s) => [s.titel, s.interpret])
+  expect(kurz('1. Lecrae - Coming In Hot\nA-ha – Take On Me - 2015 Remaster\nohne Trenner')).toEqual([['Coming In Hot', 'Lecrae'], ['Take On Me', 'A-ha']])
+  expect(kurz('Oceans - Hillsong UNITED', 'titel-interpret')).toEqual([['Oceans', 'Hillsong UNITED']])
+  expect(() => liesText(`https://open.spotify.com/track/${id}`, 'interpret-titel')).toThrow('nur Links')
+  expect(() => liesText(`https://open.spotify.com/playlist/${id}`, 'interpret-titel')).toThrow('nicht die Liederliste')
+  const c = liesText(`"#","Song","Artist","Album Date","Duration","Spotify Track Id"\n1,"Way Maker","Leeland","2019-08-16","08:23","${id}"`, 'interpret-titel')[0]
+  expect([c.titel, c.interpret, c.datum, c.dauer, c.spotify]).toEqual(['Way Maker', 'Leeland', '2019-08-16', 503000, id])
 })
 test('sucht mit Ausweich-Interpreten und gibt bei Störung auf', async () => {
   const fragen: string[] = []
@@ -85,14 +97,32 @@ test('Text bleibt im Rahmen, Schrift ist lesbar', () => {
   expect([schriftfarbe('#ffee00'), schriftfarbe('#7a1f3d')]).toEqual(['#111111', '#ffffff'])
   expect(rahmenfarbe('eigen', ['#ffee00'])).toBe('#14302b')
 })
+test('jedes Zeichen hat seine Seite und Abstand zum QR-Code', () => {
+  for (const n of [1, 2, 3, 4]) {
+    const v = vorderseite(n)
+    expect(new Set(v.plaetze.map(String)).size).toBe(n)
+    if (n === 1) continue
+    for (const [x, y] of v.plaetze) expect((Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) - v.groesse / 2 - v.qr / 2) * 60).toBeGreaterThan(3.5)
+  }
+})
+test('Farbe: einzelne Karte vor Jahrzehnt vor Standard', () => {
+  expect([1529, 1899, 1900, 1987, 2026].map(zeitraum)).toEqual([1500, 1800, 1900, 1980, 2020])
+  expect([zeitraumName(1500), zeitraumName(1980)]).toEqual(['16. Jh.', '1980er'])
+  const f = { stil: 'bunt' as const, farben: [], jahrzehnte: { 1980: '#ffee00' }, einzeln: { 7: '#112233' } }
+  expect(rueckfarben(f, { jahr: '1987', itunes: '7' }, 0).grund).toBe('#112233')
+  expect(rueckfarben(f, { jahr: '1987', itunes: '8' }, 0)).toEqual({ grund: '#ffee00', text: '#111111', zahl: '#111111' })
+  expect(rueckfarben(f, { jahr: '1997', itunes: '8' }, 0)).toEqual({ grund: '#17705f', text: '#ffffff', zahl: '#ffffff' })
+  expect(rueckfarben({ stil: 'gruen', farben: [] }, { jahr: '1997', itunes: '8' }, 0).zahl).toBe('#ff7a45')
+})
 test('Profil-Datei: hin und zurück, Fremdes wird aussortiert', () => {
   const p = neuesProfil('Ich')
   p.listen.push({ id: 'l', name: 'L', songs: [neuerSong({ titel: 'a', interpret: 'b', jahr: '1999', itunes: '5' })] })
-  p.sets.push({ id: 's', name: 'S', listen: ['l'], zeichen: ['kreuz', '1f54a'], stil: 'eigen', farben: ['#123456'], mischen: false })
+  p.sets.push({ id: 's', name: 'S', listen: ['l'], zeichen: ['kreuz', '1f54a'], stil: 'eigen', farben: ['#123456'], jahrzehnte: { 1980: '#ff0000' }, einzeln: { 5: '#00ff00' }, mischen: false })
   const q = profilAusDatei(profilAlsDatei(p))
   expect({ ...q, id: p.id, sets: [{ ...q.sets[0], id: 's' }] }).toEqual(p)
-  const boese = profilAusDatei(JSON.stringify({ art: 'songkarten-profil', name: 1, listen: [{ songs: [{ titel: 'a', interpret: 'b', itunes: '1&x=2', jahr: 'x' }, null] }, 'x'], sets: [{ zeichen: ['../../x'], farben: ['red;'], stil: 'eigen' }], druck: { versatzX: 'x' } }))
+  const boese = profilAusDatei(JSON.stringify({ art: 'songkarten-profil', name: 1, listen: [{ songs: [{ titel: 'a', interpret: 'b', itunes: '1&x=2', jahr: 'x' }, null] }, 'x'], sets: [{ zeichen: ['../../x'], farben: ['red;'], stil: 'eigen', jahrzehnte: { 1980: 'url(x)', x: '#ff0000' }, einzeln: 'x' }], druck: { versatzX: 'x' } }))
   expect(boese.listen[0].songs[0].itunes).toBe('')
   expect([boese.sets[0].zeichen, boese.sets[0].stil, boese.druck.versatzX]).toEqual([['note'], 'gruen', 0])
+  expect([boese.sets[0].jahrzehnte, boese.sets[0].einzeln]).toEqual([{}, {}])
   expect(() => profilAusDatei('[]')).toThrow('kein Songkarten-Profil')
 })

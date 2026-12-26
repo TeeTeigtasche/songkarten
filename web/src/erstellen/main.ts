@@ -2,9 +2,9 @@ import '@fontsource-variable/bricolage-grotesque/index.css'
 import './stil.css'
 import { itunes } from '../vorschau'
 import { druckbar, jahrGueltig, mische, ohneDoppelte, schluessel, songsAus, type Treffer } from './abgleich'
-import { alsCsv, liesDatei } from './csv'
+import { alsCsv, liesDatei, liesText, playlistLink, type Folge } from './csv'
 import { alleProfile, loescheProfil, neueId, neuerSong, neuesProfil, profilAlsDatei, profilAusDatei, sichereProfil, SYMBOLE, type KartenSet, type Liste, type Profil, type Song, type Stil } from './daten'
-import { rahmenfarbe, schriftfarbe } from './farben'
+import { FARBEN, rahmenfarbe, rueckfarben, standardfarbe, vorderseite, zeitraum, zeitraumName } from './farben'
 import { frageItunes, Sucher } from './suche'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -73,6 +73,9 @@ kanal?.addEventListener('message', async (e) => {
   p = frisch
   offeneListe = p.listen.find((l) => l.id === offen) ?? null
   if (!offeneListe) dialog('liste').close()
+  // Offene Fenster zeigen sonst auf den alten Stand.
+  dialog('faerben').close()
+  if (bearbeitet) bearbeitet = p.sets.find((s) => s.id === bearbeitet!.id) ?? null
   maleAlles()
 })
 
@@ -123,7 +126,7 @@ const angekreuzt = new Set<string>()
 let offeneListe: Liste | null = null
 
 function maleListen(): void {
-  $('listenhilfe').textContent = p.listen.length ? 'Tippe auf eine Liste, um Lieder zu ändern. Kreuze an, was in dein Set soll.' : 'Leg eine Liste an und such dir Lieder aus. Oder lade eine CSV, zum Beispiel aus Spotify über exportify.app.'
+  $('listenhilfe').textContent = p.listen.length ? 'Tippe auf eine Liste, um Lieder zu ändern. Kreuze an, was in dein Set soll.' : 'Leg eine Liste an und such dir Lieder aus. Oder übernimm eine Playlist aus Spotify.'
   $('listen').replaceChildren(...p.listen.map((l) => {
     const k = neu('input', { type: 'checkbox', checked: angekreuzt.has(l.id), sage: `${l.name} ins Set` })
     k.onchange = () => { if (k.checked) angekreuzt.add(l.id); else angekreuzt.delete(l.id); maleSumme() }
@@ -146,6 +149,7 @@ function maleListen(): void {
 function maleSumme(): void {
   const s = songsAus(p.listen, [...angekreuzt])
   $('summe').textContent = angekreuzt.size ? `Im Set: ${anzahl(s.length, 'Lied', 'verschiedene Lieder')} aus ${anzahl(angekreuzt.size, 'Liste', 'Listen')}` : ''
+  maleZeitraeume()
 }
 async function nimmDateien(dateien: File[]): Promise<void> {
   const fehler: string[] = []
@@ -183,8 +187,79 @@ addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('listenfeld').cla
 addEventListener('drop', (e) => {
   e.preventDefault()
   $('listenfeld').classList.remove('ziehen')
-  if (p && !$('seite').hidden && e.dataTransfer?.files.length) void nimmDateien([...e.dataTransfer.files])
+  if (p && !$('seite').hidden && e.dataTransfer?.files.length) void (dialog('spotify').open ? nimmSpotify : nimmDateien)([...e.dataTransfer.files])
 })
+
+// --- Spotify-Playlist übernehmen ---
+
+/** Hierhin kommen die Lieder. null = neue Liste. */
+let ziel: Liste | null = null
+let playlistName = ''
+function zeigeSpotify(l: Liste | null): void {
+  ziel = l
+  playlistName = ''
+  $('spotifyziel').textContent = l ? `Die Lieder kommen in deine Liste „${l.name}“ dazu.` : 'Jede Playlist wird eine neue Liste.'
+  eingabe('plink').value = ''
+  $<HTMLTextAreaElement>('ptext').value = ''
+  zeige('spotifyfehler')
+  pruefeText()
+  dialog('spotify').showModal()
+}
+const textfolge = () => $<HTMLSelectElement>('pfolge').value as Folge
+function pruefeText(): void {
+  const text = $<HTMLTextAreaElement>('ptext').value
+  $('ptextzeile').hidden = !text.trim()
+  $('pvorschau').textContent = ''
+  if (!text.trim()) return
+  try {
+    const s = liesText(text, textfolge())
+    $('pvorschau').textContent = `${anzahl(s.length, 'Lied', 'Lieder')} erkannt. Das erste: Titel „${s[0].titel}“, Interpret „${s[0].interpret}“. Stimmt das nicht, ändere die Reihenfolge.`
+  } catch (e) { $('pvorschau').textContent = meldung(e) }
+}
+$('ptext').oninput = $('pfolge').onchange = pruefeText
+eingabe('plink').onchange = async () => {
+  const link = playlistLink(eingabe('plink').value)
+  playlistName = ''
+  if (!link) return
+  // Nur für den Namen der neuen Liste. Klappt das nicht, geht es auch ohne.
+  const a = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(link)}`).then((x) => x.json()).catch(() => null)
+  if (typeof a?.title === 'string') playlistName = a.title.slice(0, 60)
+}
+/** Alles in die gewählte Liste, oder jede Playlist in eine eigene neue. */
+function uebernimm(teile: { name: string; songs: Song[] }[]): void {
+  const neue: Song[] = []
+  let doppelt = 0
+  const listen = (ziel ? [{ name: ziel.name, songs: teile.flatMap((t) => t.songs) }] : teile).map(({ name, songs }) => {
+    const l: Liste = ziel ?? { id: neueId(), name: freierName(name || 'Spotify-Playlist'), songs: [] }
+    const dazu = ohneDoppelte(songs, l.songs)
+    uebernehmeBekanntes(dazu)
+    l.songs.push(...dazu)
+    if (!ziel) p.listen.push(l)
+    angekreuzt.add(l.id)
+    neue.push(...dazu)
+    doppelt += songs.length - dazu.length
+    return l
+  })
+  dialog('spotify').close()
+  dialog('liste').close()
+  sichere()
+  maleAlles()
+  zeige('listeninfo', `${anzahl(neue.length, 'Lied', 'Lieder')} in ${listen.length === 1 ? `„${listen[0].name}“` : `${listen.length} Listen`} übernommen.${doppelt ? ` ${doppelt} doppelte ausgelassen.` : ''}`)
+  void sucheFehlende(neue)
+}
+async function nimmSpotify(dateien: File[]): Promise<void> {
+  if (!dateien.length) return
+  try {
+    const teile = []
+    for (const d of dateien) {
+      if (d.size > 50e6) throw new Error(`„${d.name}“ ist zu groß.`)
+      teile.push(.../\.txt$/i.test(d.name) ? [{ name: d.name.replace(/\.txt$/i, ''), songs: liesText(await d.text(), textfolge()) }] : liesDatei(d.name, new Uint8Array(await d.arrayBuffer())))
+    }
+    if (playlistName && teile.length === 1) teile[0].name = playlistName
+    uebernimm(teile)
+  } catch (e) { zeige('spotifyfehler', meldung(e)) }
+}
+eingabe('spotifydatei').onchange = () => { const d = [...eingabe('spotifydatei').files ?? []]; eingabe('spotifydatei').value = ''; void nimmSpotify(d) }
 
 // --- Liste bearbeiten ---
 
@@ -339,6 +414,8 @@ async function sucheFehlende(songs: Song[]): Promise<void> {
 
 let zeichen = ['note']
 let farben = ['#7a1f3d']
+let jahrzehnte: Record<string, string> = {}
+let gezeigterZeitraum = 1810
 let bearbeitet: KartenSet | null = null
 let emojis: [string, string, string][] = []
 const VORSCHLAEGE = ['#7a1f3d', '#1f4e8c', '#e0a526', '#2f6b3a', '#5b3b8c', '#b5482a']
@@ -368,7 +445,18 @@ function maleZeichen(): void {
     c.onclick = () => { zeichen = zeichen.filter((x) => x !== z); maleZeichen() }
     return c
   }), knopf)
-  $('vorschau').replaceChildren(...(zeichen.length ? zeichen : ['note']).map(bild))
+  const da = zeichen.length ? zeichen : ['note']
+  const ort = vorderseite(da.length)
+  const prozent = (n: number) => `${n * 100}%`
+  $('vorschau').replaceChildren(...da.map((z, i) => {
+    const b = bild(z) as HTMLElement
+    const g = ort.groesse * (z in SYMBOLE ? 0.8 : 1)
+    const [x, y] = ort.plaetze[i]
+    Object.assign(b.style, { padding: '0', width: prozent(g), height: prozent(g), left: prozent(x - g / 2), top: prozent(y - g / 2) })
+    return b
+  }))
+  const qr = document.querySelector<SVGElement>('.vorn .qr')!
+  Object.assign(qr.style, { width: prozent(ort.qr), left: prozent((1 - ort.qr) / 2), top: prozent(ort.oben) })
 }
 function maleAuswahl(): void {
   const wort = eingabe('suche').value.trim().toLowerCase()
@@ -383,7 +471,7 @@ function maleAuswahl(): void {
       const b = neu('button', { type: 'button', title: name.split(' ').slice(0, 3).join(' '), sage: name }, bild(z))
       b.dataset.z = z
       b.onclick = () => {
-        zeichen = zeichen.includes(z) ? zeichen.filter((x) => x !== z) : [...zeichen, z].slice(-3)
+        zeichen = zeichen.includes(z) ? zeichen.filter((x) => x !== z) : [...zeichen, z].slice(-4)
         markiere()
         maleZeichen()
       }
@@ -408,15 +496,33 @@ function maleFarben(): void {
   }), mehr)
   maleStil(farben.length - 1)
 }
+/** Je Zeitraum ein Farbfeld. Gezeigt wird nur, was in den angekreuzten Listen vorkommt. */
+function maleZeitraeume(): void {
+  const da = new Set(songsAus(p.listen, [...angekreuzt]).filter((s) => jahrGueltig(s.jahr)).map((s) => zeitraum(Number(s.jahr))))
+  const alle = da.size ? [...da].sort((a, b) => a - b) : [1960, 1970, 1980, 1990, 2000, 2010, 2020]
+  const zurueck = neu('button', { type: 'button', className: 'text', textContent: 'Farben zurücksetzen', hidden: !Object.keys(jahrzehnte).length })
+  zurueck.onclick = () => { jahrzehnte = {}; maleZeitraeume(); maleStil() }
+  $('zeitraeume').replaceChildren(...alle.map((z) => {
+    const w = neu('input', { type: 'color', value: jahrzehnte[z] ?? standardfarbe(z), sage: `Farbe für ${zeitraumName(z)}` })
+    w.onfocus = () => { gezeigterZeitraum = z; maleStil() }
+    w.oninput = () => { jahrzehnte[z] = w.value; gezeigterZeitraum = z; zurueck.hidden = false; maleStil() }
+    return neu('label', {}, neu('span', { className: 'farbe' }, w), zeitraumName(z))
+  }), zurueck)
+}
 function maleStil(nr = 0): void {
-  const eigen = stil() === 'eigen'
-  $('farben').hidden = $('farbhinweis').hidden = !eigen
+  const wahl = stil()
+  $('farben').hidden = $('farbhinweis').hidden = wahl !== 'eigen'
+  $('zeitraeume').hidden = wahl !== 'bunt'
   const r = $('rueck')
-  const [grund, text, zahl] = eigen ? [farben[nr] ?? farben[0], ...Array(2).fill(schriftfarbe(farben[nr] ?? farben[0]))] : stil() === 'gruen' ? ['#14302b', '#f4ead5', '#ff7a45'] : ['#3a3a3a', '#fff', '#fff']
-  r.style.background = grund
-  r.style.color = text
-  r.querySelector('strong')!.style.color = zahl
-  $('vorn').style.borderColor = $('vorschau').style.color = rahmenfarbe(stil(), farben)
+  const jahr = wahl === 'bunt' && gezeigterZeitraum !== 1810 ? String(gezeigterZeitraum + (gezeigterZeitraum < 1900 ? 50 : 5)) : '1818'
+  const f = rueckfarben({ stil: wahl, farben, jahrzehnte }, { jahr, itunes: '' }, nr)
+  r.style.background = f.grund
+  r.style.color = f.text
+  r.querySelector('strong')!.style.color = f.zahl
+  r.querySelector('strong')!.textContent = jahr
+  r.querySelector('b')!.textContent = jahr === '1818' ? 'Wiener Sängerknaben' : 'Interpret'
+  r.querySelector('i')!.textContent = jahr === '1818' ? 'Stille Nacht' : 'Titel'
+  $('vorn').style.borderColor = $('vorschau').style.color = rahmenfarbe(wahl, farben)
 }
 document.querySelectorAll<HTMLInputElement>('[name=stil]').forEach((r) => { r.onchange = () => maleStil() })
 
@@ -428,6 +534,8 @@ function formular(s: KartenSet | null): void {
   eingabe('name').value = s?.name ?? ''
   zeichen = [...(s?.zeichen ?? ['note'])]
   farben = s?.farben.length ? [...s.farben] : ['#7a1f3d']
+  jahrzehnte = { ...s?.jahrzehnte }
+  gezeigterZeitraum = 1810
   eingabe('mischen').checked = s?.mischen ?? true
   document.querySelector<HTMLInputElement>(`[name=stil][value=${s?.stil ?? 'gruen'}]`)!.checked = true
   if (s) { angekreuzt.clear(); s.listen.forEach((l) => angekreuzt.add(l)) }
@@ -446,7 +554,7 @@ $('form').onsubmit = (e) => {
       : !songsAus(p.listen, listen).length ? 'In den gewählten Listen sind noch keine Lieder.' : ''
   zeige('formfehler', fehler)
   if (fehler) return
-  const daten = { name, listen, zeichen: zeichen.length ? [...zeichen] : ['note'], stil: stil(), farben: [...farben], mischen: eingabe('mischen').checked }
+  const daten = { name, listen, zeichen: zeichen.length ? [...zeichen] : ['note'], stil: stil(), farben: [...farben], jahrzehnte: { ...jahrzehnte }, mischen: eingabe('mischen').checked }
   let s = bearbeitet
   if (s) Object.assign(s, daten)
   else p.sets.push((s = { id: neueId(), ...daten }))
@@ -462,6 +570,11 @@ $('form').onsubmit = (e) => {
 // --- Sets drucken ---
 
 let druckt = false
+/** Die Karten eines Sets in der Reihenfolge, in der sie gedruckt werden. */
+function imDruck(s: KartenSet): Song[] {
+  const songs = songsAus(p.listen, s.listen).filter(druckbar)
+  return s.mischen ? mische(songs, s.name) : songs
+}
 function maleSets(): void {
   if (!p.sets.length) return $('sets').replaceChildren(neu('p', { className: 'leise', textContent: 'Noch kein Set. Kreuz oben Listen an, gib einen Namen ein und tippe auf „Set erstellen“.' }))
   $('sets').replaceChildren(...p.sets.map((s) => {
@@ -478,6 +591,7 @@ function maleSets(): void {
       neu('div', { className: 'zeile' },
         !!offen && !laeuft && tu('Weitersuchen', () => sucheFehlende(songsAus(p.listen, s.listen)), 'knopf haupt'),
         !!gut && pdf(true), !!gut && pdf(false),
+        !!gut && tu('Karten färben', () => zeigeFaerben(s)),
         tu('Ändern', () => { formular(s); $('form').scrollIntoView({ block: 'start' }) }),
         tu('Löschen', async () => {
           if (!await frage(`Set „${s.name}“ löschen? Deine Listen bleiben erhalten.`, 'Löschen')) return
@@ -495,8 +609,7 @@ async function drucke(s: KartenSet, farbig: boolean): Promise<void> {
   $('setmeldung').classList.remove('schlecht')
   try {
     const { kartenPdf } = await import('./pdf')
-    let songs = songsAus(p.listen, s.listen).filter(druckbar)
-    if (s.mischen) songs = mische(songs, s.name)
+    const songs = imDruck(s)
     const blob = await kartenPdf(songs, { ...s, farbig, druck: p.druck, adresse: location.origin + GRUND, titel: s.name },
       (n, von) => zeige('setmeldung', `Das PDF wird erstellt: Blatt ${n + 1} von ${von}`))
     lade(blob, `${s.name} ${farbig ? 'farbig' : 'schlicht'}.pdf`)
@@ -510,6 +623,59 @@ async function drucke(s: KartenSet, farbig: boolean): Promise<void> {
   }
 }
 
+// --- Karten einzeln färben ---
+
+let gefaerbt: KartenSet | null = null
+let topf = FARBEN[2]
+function zeigeFaerben(s: KartenSet): void {
+  gefaerbt = s
+  s.einzeln ??= {}
+  $('faerbtitel').textContent = `Karten in „${s.name}“ färben`
+  eingabe('kartensuche').value = ''
+  maleToepfe()
+  maleWand()
+  dialog('faerben').showModal()
+}
+function maleToepfe(): void {
+  $('toepfe').replaceChildren(...FARBEN.map((f) => {
+    const k = neu('button', { type: 'button', className: 'topf', sage: `Farbe ${f}` })
+    k.style.background = f
+    k.setAttribute('aria-pressed', String(f === topf))
+    k.onclick = () => { topf = f; maleToepfe() }
+    return k
+  }))
+  eingabe('topf').classList.toggle('an', !FARBEN.includes(topf))
+  if (!FARBEN.includes(topf)) eingabe('topf').value = topf
+}
+const nimmTopf = () => { topf = eingabe('topf').value; maleToepfe() }
+eingabe('topf').oninput = nimmTopf
+eingabe('topf').onclick = nimmTopf
+function maleWand(): void {
+  const s = gefaerbt!
+  const wort = eingabe('kartensuche').value.trim().toLowerCase()
+  const karten = imDruck(s).map((song, nr) => ({ song, nr })).filter(({ song }) => `${song.titel} ${song.interpret} ${song.jahr}`.toLowerCase().includes(wort))
+    .sort((a, b) => Number(a.song.jahr) - Number(b.song.jahr))
+  $('kartenwand').replaceChildren(...(karten.length ? karten.map(({ song, nr }) => {
+    const k = neu('button', { type: 'button', title: `${song.titel} – ${song.interpret}` }, neu('span', { textContent: song.interpret }), neu('strong', { textContent: song.jahr }), neu('span', { textContent: song.titel }))
+    const male = () => {
+      const f = rueckfarben(s, song, nr)
+      k.style.background = f.grund
+      k.style.color = f.text
+      k.querySelector('strong')!.style.color = f.zahl
+      k.setAttribute('aria-pressed', String(song.itunes in s.einzeln!))
+    }
+    k.onclick = () => {
+      if (s.einzeln![song.itunes] === topf) delete s.einzeln![song.itunes]
+      else s.einzeln![song.itunes] = topf
+      male()
+      sichereGleich()
+    }
+    male()
+    return k
+  }) : [neu('p', { className: 'leise', textContent: 'Keine Karte gefunden.' })]))
+}
+eingabe('kartensuche').oninput = maleWand
+
 // --- Drucker, Knöpfe, Start ---
 
 function druckAendern(): void {
@@ -522,6 +688,21 @@ for (const id of ['kurz', 'vx', 'vy']) eingabe(id).oninput = druckAendern
 const aktionen: Record<string, () => unknown> = {
   'neue-liste': () => { const l: Liste = { id: neueId(), name: freierName('Meine Liste'), songs: [] }; p.listen.push(l); angekreuzt.add(l.id); sichere(); maleListen(); zeigeListe(l) },
   csv: () => eingabe('csvdatei').click(),
+  spotify: () => zeigeSpotify(null),
+  'spotify-dazu': () => zeigeSpotify(offeneListe),
+  exportify: () => { open('https://exportify.app/', '_blank', 'noopener,noreferrer') },
+  'spotify-datei': () => eingabe('spotifydatei').click(),
+  'spotify-text': () => {
+    try { uebernimm([{ name: playlistName, songs: liesText($<HTMLTextAreaElement>('ptext').value, textfolge()) }]) } catch (e) { zeige('spotifyfehler', meldung(e)) }
+  },
+  'spotify-holen': () => {
+    const link = playlistLink(eingabe('plink').value)
+    if (!link) { zeige('spotifyfehler', 'Füge zuerst den Link deiner Playlist ein.'); return eingabe('plink').focus() }
+    eingabe('plink').value = link
+    zeige('spotifyfehler')
+    void navigator.clipboard?.writeText(link).catch(() => zeige('spotifyfehler', 'Der Link ließ sich nicht kopieren. Kopiere ihn von Hand.'))
+    open('https://www.chosic.com/spotify-playlist-exporter/', '_blank', 'noopener,noreferrer')
+  },
   'treffer-zu': () => { suchlauf++; $('trefferfeld').hidden = true },
   fehlende: () => { const l = offeneListe!; dialog('liste').close(); return sucheFehlende(l.songs) },
   'liste-speichern': () => lade(alsCsv(offeneListe!.songs), `${offeneListe!.name}.csv`, 'text/csv'),
@@ -541,6 +722,13 @@ const aktionen: Record<string, () => unknown> = {
     profile = profile.filter((x) => x.id !== id)
     if (profile.length) oeffne(profile[0])
     else willkommen()
+  },
+  'farben-weg': async () => {
+    const n = Object.keys(gefaerbt!.einzeln!).length
+    if (!n || !await frage(`${anzahl(n, 'einzeln gefärbte Karte', 'einzeln gefärbte Karten')} zurücksetzen?`, 'Zurücksetzen')) return
+    gefaerbt!.einzeln = {}
+    sichereGleich()
+    maleWand()
   },
   druck: () => {
     eingabe('kurz').checked = p.druck.duplex === 'kurze_kante'

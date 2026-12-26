@@ -1,4 +1,4 @@
-import type { Stil } from './daten'
+import type { Farbwahl, Song, Stil } from './daten'
 
 export const SCHWARZ = '#111111'
 export const GRUEN = '#14302b'
@@ -16,3 +16,27 @@ export const kontrast = (a: string, b: string): number => {
 export const schriftfarbe = (grund: string): string => (kontrast('#ffffff', grund) >= kontrast(SCHWARZ, grund) ? '#ffffff' : SCHWARZ)
 /** Sehr helle Farben wären als Rahmen auf Weiß kaum zu sehen. */
 export const rahmenfarbe = (stil: Stil, farben: string[]): string => (stil === 'eigen' && kontrast(farben[0], '#ffffff') >= 3 ? farben[0] : GRUEN)
+
+/**
+ * Wo QR-Code und Zeichen auf der Vorderseite sitzen, als Anteil der Kartengröße.
+ * Ein Zeichen steht unten. Ab zwei bekommt jedes seine eigene Seite, und der QR-Code rückt in die Mitte.
+ * Zwischen Zeichen und Code bleiben mindestens 3,5 mm Weiß, sonst wird das Scannen unsicher.
+ */
+export function vorderseite(anzahl: number): { qr: number; oben: number; groesse: number; plaetze: [number, number][] } {
+  const [oben, unten, links, rechts]: [number, number][] = [[0.5, 0.115], [0.5, 0.885], [0.115, 0.5], [0.885, 0.5]]
+  if (anzahl < 2) return { qr: 0.64, oben: 0.12, groesse: 0.108, plaetze: [[0.5, 0.875]] }
+  return { qr: 0.56, oben: 0.22, groesse: 0.09, plaetze: anzahl === 2 ? [links, rechts] : anzahl === 3 ? [links, rechts, unten] : [oben, rechts, unten, links] }
+}
+
+/** Zeitraum für die Farbe: ab 1900 das Jahrzehnt, davor das Jahrhundert. */
+export const zeitraum = (jahr: number): number => (jahr >= 1900 ? Math.floor(jahr / 10) * 10 : Math.floor(jahr / 100) * 100)
+export const zeitraumName = (z: number): string => (z >= 1900 ? `${z}er` : `${z / 100 + 1}. Jh.`)
+export const standardfarbe = (z: number): string => (z >= 1930 ? FARBEN[(z / 10) % 10] : '#3a3a3a')
+
+/** Farben einer Rückseite. `nr` ist die Position im Druck. Einzeln gefärbte Karten gehen immer vor. */
+export function rueckfarben(f: Farbwahl, s: Pick<Song, 'jahr' | 'itunes'>, nr: number): { grund: string; text: string; zahl: string } {
+  const z = zeitraum(Number(s.jahr))
+  const grund = f.einzeln?.[s.itunes] ?? (f.stil === 'eigen' ? f.farben[nr % f.farben.length] : f.stil === 'bunt' ? f.jahrzehnte?.[z] ?? standardfarbe(z) : '')
+  if (!grund) return { grund: GRUEN, text: '#f4ead5', zahl: '#ff7a45' }
+  return { grund, text: schriftfarbe(grund), zahl: schriftfarbe(grund) }
+}

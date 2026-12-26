@@ -15,7 +15,16 @@ export interface Song {
 }
 export interface Liste { id: string; name: string; songs: Song[] }
 export type Stil = 'gruen' | 'bunt' | 'eigen'
-export interface KartenSet { id: string; name: string; listen: string[]; zeichen: string[]; stil: Stil; farben: string[]; mischen: boolean }
+export interface Farbwahl {
+  stil: Stil
+  /** Stil „eigen“: wechseln sich ab */
+  farben: string[]
+  /** Stil „bunt“: geänderte Farben, Schlüssel ist der Beginn des Zeitraums (1980, vor 1900 das Jahrhundert) */
+  jahrzehnte?: Record<string, string>
+  /** Einzeln gefärbte Karten, Schlüssel ist die iTunes-ID */
+  einzeln?: Record<string, string>
+}
+export interface KartenSet extends Farbwahl { id: string; name: string; listen: string[]; zeichen: string[]; mischen: boolean }
 export interface Druck { duplex: 'lange_kante' | 'kurze_kante'; versatzX: number; versatzY: number }
 export interface Profil { id: string; name: string; listen: Liste[]; sets: KartenSet[]; druck: Druck }
 
@@ -29,6 +38,10 @@ export const neuesProfil = (name: string): Profil =>
 const text = (w: unknown, max = 300): string => (typeof w === 'string' || typeof w === 'number' ? String(w).slice(0, max) : '')
 const reihe = (w: unknown): Record<string, unknown>[] => (Array.isArray(w) ? w.filter((x) => x && typeof x === 'object') : [])
 const zahl = (w: unknown): number => (typeof w === 'number' && Math.abs(w) <= 20 ? w : 0)
+
+const FARBE = /^#[0-9a-f]{6}$/i
+const farbtafel = (w: unknown): Record<string, string> =>
+  Object.fromEntries(Object.entries(w && typeof w === 'object' ? w : {}).filter(([k, f]) => /^\d{1,15}$/.test(k) && FARBE.test(text(f, 7))).slice(0, 5000)) as Record<string, string>
 
 /** Prüft eine Profil-Datei. Sie kann von jemand anderem kommen, deshalb wird nur Bekanntes übernommen. */
 export function profilAusDatei(inhalt: string): Profil {
@@ -50,11 +63,12 @@ export function profilAusDatei(inhalt: string): Profil {
     })),
   }))
   p.sets = reihe(d.sets).map((s) => {
-    const farben = (Array.isArray(s.farben) ? s.farben : []).map((f) => text(f, 7)).filter((f) => /^#[0-9a-f]{6}$/i.test(f)).slice(0, 6)
-    const zeichen = (Array.isArray(s.zeichen) ? s.zeichen : []).map((z) => text(z, 60)).filter((z) => z in SYMBOLE || /^[0-9a-f-]+$/.test(z)).slice(0, 3)
+    const farben = (Array.isArray(s.farben) ? s.farben : []).map((f) => text(f, 7)).filter((f) => FARBE.test(f)).slice(0, 6)
+    const zeichen = (Array.isArray(s.zeichen) ? s.zeichen : []).map((z) => text(z, 60)).filter((z) => z in SYMBOLE || /^[0-9a-f-]+$/.test(z)).slice(0, 4)
     return {
       id: neueId(), name: text(s.name, 60) || 'Set', listen: (Array.isArray(s.listen) ? s.listen : []).map((l) => text(l, 40)),
       zeichen: zeichen.length ? zeichen : ['note'], farben, mischen: s.mischen !== false,
+      jahrzehnte: farbtafel(s.jahrzehnte), einzeln: farbtafel(s.einzeln),
       stil: s.stil === 'bunt' || (s.stil === 'eigen' && farben.length) ? s.stil as Stil : 'gruen',
     }
   })
