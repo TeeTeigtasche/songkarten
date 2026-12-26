@@ -12,6 +12,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const eingabe = (id: string) => $<HTMLInputElement>(id)
 const dialog = (id: string) => $<HTMLDialogElement>(id)
 const GRUND = import.meta.env.BASE_URL
+declare const __STAND__: string
 
 type Kind = Node | string | null | false
 function neu<K extends keyof HTMLElementTagNameMap>(tag: K, eigen: Partial<HTMLElementTagNameMap[K]> & { sage?: string } = {}, ...kinder: Kind[]): HTMLElementTagNameMap[K] {
@@ -668,7 +669,7 @@ function zeigeFaerben(s: KartenSet): void {
     nachFarbe()
   }))
   kartenfelder = felder
-  $('kartenfarben').replaceChildren(...TEILE.map((t) => neu('span', { className: 'kopf', textContent: TEILNAMEN[t] })), ...felder)
+  $('kartenfarben').replaceChildren(...felder.map((f, i) => neu('label', {}, TEILNAMEN[TEILE[i]], f)))
   maleWand()
   dialog('faerben').showModal()
 }
@@ -701,12 +702,11 @@ function maleWand(): void {
 }
 function maleAuswahlleiste(): void {
   const n = markiert.size
-  $('gewaehlt').textContent = n ? `${anzahl(n, 'Karte', 'Karten')} gewählt` : 'Keine Karte gewählt'
-  $('kartenfarben').querySelectorAll('input').forEach((i) => { i.disabled = !n })
+  $('gewaehlt').textContent = n ? `${anzahl(n, 'Karte', 'Karten')} gewählt. Klick auf ein Farbfeld:` : 'Tippe unten auf eine oder mehrere Karten. Dann erscheinen hier ihre Farben.'
+  $('kartenfarben').hidden = $('auswahlweg').hidden = !n
   $('kartestandard').hidden = ![...markiert].some((x) => einzelfarben(gefaerbt, x))
   $('kartelesbar').hidden = ![...markiert].some((x) => schlechtLesbar(rueckfarben(gefaerbt, x, kartennr.get(x) ?? 0)))
-  const alle = kacheln.length > 0 && kacheln.every((k) => markiert.has(k.song))
-  $('allewaehlen').textContent = alle ? 'Auswahl aufheben' : 'Alle auswählen'
+  $('allewaehlen').textContent = 'Alle auswählen'
 }
 eingabe('kartensuche').oninput = maleWand
 
@@ -760,11 +760,11 @@ const aktionen: Record<string, () => unknown> = {
   einzeln: () => { const s = speichereSet(); if (s) zeigeFaerben(s) },
   'farben-standard': () => { if (wahl.stil === 'bunt') wahl.jahrzehnte = {}; else wahl.alle = {}; maleFarbtabelle(); maleStil() },
   'alle-waehlen': () => {
-    const alle = kacheln.every((k) => markiert.has(k.song))
-    kacheln.forEach((k) => { if (alle) markiert.delete(k.song); else markiert.add(k.song); k.male() })
+    kacheln.forEach((k) => { markiert.add(k.song); k.male() })
     kartenfelder.forEach((x) => x.frisch())
     maleAuswahlleiste()
   },
+  'auswahl-weg': () => { markiert.clear(); kacheln.forEach((k) => k.male()); maleAuswahlleiste() },
   'karte-standard': () => {
     for (const x of markiert) for (const k of [farbschluessel(x), schluessel(x)[0]]) delete gefaerbt.einzeln![k]
     kartenfelder.forEach((x) => x.frisch())
@@ -800,6 +800,7 @@ eingabe('profildatei').onchange = async () => {
     zeige(start ? 'neufehler' : 'allgemein', meldung(e))
   }
 }
+$('stand').textContent = `Version vom ${__STAND__}`
 // Diese Seite wird oft direkt geöffnet. Frisch geladen holt sie sich die neue Version selbst, später fragt sie.
 const geladen = Date.now()
 const ladeNeueVersion = registerSW({

@@ -81,6 +81,7 @@
         <p class="leise klein">Etwa 4 Sekunden pro Lied. Lass die Seite so lange offen, der Stand wird laufend gespeichert.</p>
       </div>
       <section class="sets" aria-labelledby="t3"><div class="zeile zwischen"><h2 id="t3">Deine Sets</h2><button class="text" data-tu="druck">Drucker einrichten</button></div><p class="meldung" id="setmeldung" role="status" hidden></p><div class="sets innen" id="sets"></div></section>
+      <p class="leise klein" id="stand"></p>
     </main>
 
     <dialog id="liste" aria-label="Liste bearbeiten">
@@ -123,10 +124,14 @@
     </dialog>
     <dialog id="faerben" aria-label="Karten einzeln färben">
       <div class="zeile zwischen"><h2 id="faerbtitel"></h2><button class="knopf haupt" data-zu>Fertig</button></div>
-      <p class="leise klein">Tippe auf eine oder mehrere Karten und stell darunter ihre Farben ein. Das geht vor den Farben vom Jahrzehnt.</p>
+      <div class="farbleiste">
+        <b id="gewaehlt" role="status"></b>
+        <div class="farbknoepfe" id="kartenfarben"></div>
+        <div class="zeile"><button class="text" type="button" data-tu="auswahl-weg" id="auswahlweg">Auswahl aufheben</button><button class="text" type="button" data-tu="karte-standard" id="kartestandard">Farben zurücksetzen</button></div>
+        <p class="klein" id="kartelesbar" role="status" hidden>So ist die Schrift schlecht lesbar.</p>
+      </div>
       <div class="suchzeile"><input type="search" id="kartensuche" placeholder="Filtern, z. B. 198 oder ein Interpret" aria-label="Karten filtern" /><button class="knopf" type="button" data-tu="alle-waehlen" id="allewaehlen"></button></div>
       <div class="kartenwand" id="kartenwand"></div>
-      <div class="farbleiste"><b id="gewaehlt" role="status"></b><div class="farbtabelle" id="kartenfarben"></div><p class="warnung klein" id="kartelesbar" role="status" hidden>So ist die Schrift schlecht lesbar.</p><button class="text" type="button" data-tu="karte-standard" id="kartestandard">Zurücksetzen</button></div>
     </dialog>
     <dialog id="profil" class="schmal" aria-label="Profile">
       <div class="zeile zwischen"><h2>Profile</h2><button class="knopf" data-zu>Schließen</button></div>

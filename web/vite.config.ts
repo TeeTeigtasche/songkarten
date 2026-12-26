@@ -11,7 +11,7 @@ export default defineConfig({
     // jsPDF lädt diese drei nur für HTML und SVG nach. Beides nutzen wir nicht.
     rollupOptions: { input: ['index.html', 'erstellen.html'], external: ['html2canvas', 'dompurify', 'canvg'] },
   },
-  define: { __STAND__: JSON.stringify(new Date().toISOString().slice(0, 10).split('-').reverse().join('.')) },
+  define: { __STAND__: JSON.stringify(new Date().toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) },
   plugins: [
     VitePWA({
       registerType: 'prompt',
