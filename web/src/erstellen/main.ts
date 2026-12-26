@@ -1,9 +1,10 @@
 import '@fontsource-variable/bricolage-grotesque/index.css'
 import './stil.css'
 import { registerSW } from 'virtual:pwa-register'
+import { config } from '../config'
 import { itunes } from '../vorschau'
 import { druckbar, jahrGueltig, mische, ohneDoppelte, schluessel, songsAus, type Treffer } from './abgleich'
-import { alsCsv, liesDatei, liesText, playlistLink, type Folge } from './csv'
+import { alsCsv, liesCsv, liesDatei, liesText, playlistLink, type Folge } from './csv'
 import { alleProfile, loescheProfil, neueId, neuerSong, neuesProfil, profilAlsDatei, profilAusDatei, sichereProfil, SYMBOLE, TEILE, type Farbsatz, type Farbwahl, type KartenSet, type Liste, type Profil, type Song, type Stil, type Teil } from './daten'
 import { einzelfarben, farbschluessel, rahmenfarbe, rueckfarben, schlechtLesbar, vorderseite, zeitraum, zeitraumName } from './farben'
 import { frageItunes, Sucher } from './suche'
@@ -127,7 +128,23 @@ function maleProfile(): void {
 const angekreuzt = new Set<string>()
 let offeneListe: Liste | null = null
 
+/** Die fertige Liste steht immer als Vorschlag da, solange sie nicht im Profil ist. */
+let vorlage: Song[] = []
+function maleVorschlag(): void {
+  $('vorschlag').hidden = p.listen.some((l) => l.id === config.vorlage.id)
+  $('vorlagename').textContent = config.vorlage.name
+  $('vorlagetext').textContent = `${vorlage.length ? `${vorlage.length} Lieder. ` : ''}${config.vorlage.text}`
+}
+async function ladeVorlage(): Promise<Song[]> {
+  if (vorlage.length) return vorlage
+  const a = await fetch(`${GRUND}vorlagen/${config.vorlage.datei}`)
+  if (!a.ok) throw new Error('nicht da')
+  return (vorlage = liesCsv(config.vorlage.name, new Uint8Array(await a.arrayBuffer())))
+}
+void ladeVorlage().then(() => { if (p) maleVorschlag() }).catch(() => {})
+
 function maleListen(): void {
+  maleVorschlag()
   $('listenhilfe').textContent = p.listen.length ? 'Tippe auf eine Liste, um Lieder zu ändern. Kreuze an, was in dein Set soll.' : 'Leg eine Liste an und such dir Lieder aus. Oder übernimm eine Playlist aus Spotify.'
   $('listen').replaceChildren(...p.listen.map((l) => {
     const k = neu('input', { type: 'checkbox', checked: angekreuzt.has(l.id), sage: `${l.name} ins Set` })
@@ -268,7 +285,7 @@ eingabe('spotifydatei').onchange = () => { const d = [...eingabe('spotifydatei')
 function zeigeListe(l: Liste): void {
   offeneListe = l
   eingabe('listenname').value = l.name
-  eingabe('lied').value = ''
+  eingabe('lied').value = eingabe('listenfilter').value = ''
   $('trefferfeld').hidden = true
   zeige('liedfehler')
   maleSongs()
@@ -284,7 +301,11 @@ function maleSongs(): void {
   if (!l) return
   $('songzahl').textContent = l.songs.length ? anzahl(l.songs.length, 'Lied', 'Lieder') : 'Noch keine Lieder'
   $('fehlende').hidden = laeuft || !l.songs.some((s) => !s.gesucht)
-  $('songs').replaceChildren(...l.songs.map((s) => {
+  const wort = eingabe('listenfilter').value.trim().toLowerCase()
+  const sichtbar = l.songs.filter((s) => `${s.titel} ${s.interpret} ${s.jahr}`.toLowerCase().includes(wort))
+  $('listenfilter').hidden = l.songs.length < 2 && !wort
+  if (!sichtbar.length && wort) return $('songs').replaceChildren(neu('li', {}, neu('span'), neu('span', { className: 'leise', textContent: 'Nicht in dieser Liste.' })))
+  $('songs').replaceChildren(...sichtbar.map((s) => {
     const hinweis = neu('small', { textContent: problem(s), hidden: !problem(s) })
     const pruefe = () => { hinweis.textContent = problem(s); hinweis.hidden = !problem(s); $('fehlende').hidden = laeuft || !l.songs.some((x) => !x.gesucht); sichereGleich() }
     const feld = (f: 'titel' | 'interpret' | 'jahr', name: string) => {
@@ -303,13 +324,14 @@ function maleSongs(): void {
     const aus = neu('button', { type: 'button', className: 'knapp', textContent: s.aus ? 'Doch drucken' : 'Auslassen' })
     aus.onclick = () => { if (s.aus) delete s.aus; else s.aus = true; aus.textContent = s.aus ? 'Doch drucken' : 'Auslassen'; li.className = s.aus ? 'aus' : ''; sichereGleich() }
     const weg = neu('button', { type: 'button', className: 'weg', textContent: '×', sage: `${s.titel} aus der Liste nehmen` })
-    weg.onclick = () => { l.songs.splice(l.songs.indexOf(s), 1); sichereGleich(); maleSongs() }
+    weg.onclick = () => { l.songs.splice(l.songs.indexOf(s), 1); sichereGleich(); maleSongs(); malen.forEach((x) => x()) }
     const h = hoerknopf(s.titel, () => itunes(s.itunes))
     h.style.visibility = s.itunes ? '' : 'hidden'
     li.append(h, feld('titel', 'Titel'), feld('interpret', 'Interpret'), feld('jahr', 'Jahr'), aus, weg, hinweis)
     return li
   }))
 }
+eingabe('listenfilter').oninput = maleSongs
 let suchlauf = 0
 $('suchform').onsubmit = async (e) => {
   e.preventDefault()
@@ -330,17 +352,23 @@ $('suchform').onsubmit = async (e) => {
     zeige('liedfehler', 'iTunes antwortet gerade nicht. Warte kurz und versuch es noch einmal.')
   }
 }
+let malen: (() => void)[] = []
 function maleTreffer(liste: Treffer[]): void {
+  malen = []
   $('treffer').replaceChildren(...liste.map((t) => {
     const dazu = neu('button', { type: 'button', className: 'knopf' })
     const drin = () => offeneListe!.songs.find((s) => s.itunes === t.id || schluessel(s).some((k) => schluessel(t).includes(k)))
-    const male = () => { const d = !!drin(); dazu.textContent = d ? 'Ist dabei' : 'Dazu'; dazu.disabled = d; dazu.setAttribute('aria-label', d ? `${t.titel} ist in der Liste` : `${t.titel} hinzufügen`) }
+    const male = () => { const d = !!drin(); dazu.textContent = d ? 'Wegnehmen' : 'Dazu'; dazu.classList.toggle('drin', d); dazu.setAttribute('aria-label', d ? `${t.titel} aus der Liste nehmen` : `${t.titel} hinzufügen`) }
     dazu.onclick = () => {
-      offeneListe!.songs.unshift(neuerSong({ titel: t.titel, interpret: t.interpret, jahr: t.jahr, itunes: t.id, dauer: t.dauer }))
+      const l = offeneListe!
+      const alt = drin()
+      if (alt) l.songs.splice(l.songs.indexOf(alt), 1)
+      else l.songs.unshift(neuerSong({ titel: t.titel, interpret: t.interpret, jahr: t.jahr, itunes: t.id, dauer: t.dauer }))
       sichereGleich()
       maleSongs()
-      male()
+      malen.forEach((x) => x()) // zwei Treffer können dasselbe Lied sein
     }
+    malen.push(male)
     male()
     return neu('li', {}, hoerknopf(t.titel, async () => t.ton), neu('span', {}, t.titel, neu('small', { textContent: t.interpret })), neu('span', { textContent: t.jahr }), dazu)
   }))
@@ -724,6 +752,16 @@ const aktionen: Record<string, () => unknown> = {
   csv: () => eingabe('csvdatei').click(),
   spotify: () => zeigeSpotify(null),
   'spotify-dazu': () => zeigeSpotify(offeneListe),
+  vorlage: async () => {
+    zeige('listenfehler')
+    let songs: Song[]
+    try { songs = structuredClone(await ladeVorlage()) } catch { return zeige('listenfehler', 'Die Liste lässt sich gerade nicht laden. Bist du online?') }
+    p.listen.unshift({ id: config.vorlage.id, name: freierName(config.vorlage.name), songs })
+    angekreuzt.add(config.vorlage.id)
+    sichere()
+    maleAlles()
+    zeige('listeninfo', `„${config.vorlage.name}“ ist jetzt deine eigene Liste. Du kannst Lieder ändern, wegnehmen und dazutun.`)
+  },
   exportify: () => { open('https://exportify.app/', '_blank', 'noopener,noreferrer') },
   'spotify-datei': () => eingabe('spotifydatei').click(),
   'spotify-text': () => {

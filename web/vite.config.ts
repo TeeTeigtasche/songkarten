@@ -16,7 +16,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['apple-touch-icon.png', 'favicon.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2,wasm,json}'], globIgnores: ['emoji/**'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2,wasm,json,csv}'], globIgnores: ['emoji/**'] },
       manifest: {
         name: 'Songkarten',
         short_name: 'Songkarten',

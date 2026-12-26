@@ -44,6 +44,10 @@
           <p class="leise klein" id="listenhilfe"></p>
           <p class="meldung" id="listeninfo" role="status" hidden></p>
           <p class="meldung schlecht" id="listenfehler" role="alert" hidden></p>
+          <div class="vorschlag" id="vorschlag" hidden>
+            <div><span class="klein">Vorschlag</span><b id="vorlagename"></b><span class="klein" id="vorlagetext"></span></div>
+            <button class="knopf haupt" type="button" data-tu="vorlage">Übernehmen</button>
+          </div>
           <div class="listen" id="listen"></div>
           <p class="leise klein" id="summe"></p>
         </section>
@@ -86,11 +90,11 @@
 
     <dialog id="liste" aria-label="Liste bearbeiten">
       <div class="zeile zwischen"><input type="text" id="listenname" class="titelfeld" maxlength="60" aria-label="Name der Liste" /><button class="knopf haupt" data-zu>Fertig</button></div>
-      <form id="suchform" class="suchzeile"><input type="search" id="lied" placeholder="Titel oder Interpret suchen" aria-label="Lied suchen" /><button class="knopf haupt">Suchen</button></form>
+      <form id="suchform" class="suchzeile"><input type="search" id="lied" placeholder="Neues Lied bei iTunes suchen" aria-label="Neues Lied bei iTunes suchen" /><button class="knopf haupt">Suchen</button></form>
       <p class="meldung schlecht" id="liedfehler" role="alert" hidden></p>
       <div class="rollen">
         <section id="trefferfeld" hidden><div class="zeile zwischen"><h3>Gefunden</h3><button class="text" type="button" data-tu="treffer-zu">Ausblenden</button></div><p class="leise klein">Prüf das Jahr: iTunes nennt manchmal das einer Neuauflage.</p><ul class="treffer" id="treffer"></ul></section>
-        <section><div class="zeile zwischen"><h3 id="songzahl"></h3><div class="zeile"><button class="knopf" type="button" data-tu="spotify-dazu">Spotify-Playlist dazu</button><button class="knopf" type="button" id="fehlende" data-tu="fehlende" hidden>Fehlende suchen</button><button class="text" type="button" data-tu="liste-speichern">Als CSV speichern</button></div></div><ul class="songs" id="songs"></ul></section>
+        <section><div class="zeile zwischen"><h3 id="songzahl"></h3><div class="zeile"><button class="knopf" type="button" data-tu="spotify-dazu">Spotify-Playlist dazu</button><button class="knopf" type="button" id="fehlende" data-tu="fehlende" hidden>Fehlende suchen</button><button class="text" type="button" data-tu="liste-speichern">Als CSV speichern</button></div></div><input type="search" id="listenfilter" placeholder="In deiner Liste suchen, z. B. Titel, Interpret oder Jahr" aria-label="In deiner Liste suchen" /><ul class="songs" id="songs"></ul></section>
       </div>
     </dialog>
     <dialog id="spotify" class="mittel" aria-label="Spotify-Playlist übernehmen">

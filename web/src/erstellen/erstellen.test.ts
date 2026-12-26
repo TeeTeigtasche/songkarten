@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { besterTreffer, kartentext, mische, normal, ohneDoppelte, songsAus, titelPasst, titelSaeubern, type Treffer } from './abgleich'
+import { config } from '../config'
+import { besterTreffer, druckbar, kartentext, mische, normal, ohneDoppelte, songsAus, titelPasst, titelSaeubern, type Treffer } from './abgleich'
 import { alsCsv, liesCsv, liesText, playlistLink } from './csv'
 import { erneuere, neuerSong, neuesProfil, profilAlsDatei, profilAusDatei } from './daten'
 import { JE_SEITE, platz, qrText, umbrechen } from './pdf'
@@ -46,6 +48,12 @@ test('erkennt Playlist-Links und eingefügte Listen', () => {
   expect(() => liesText(`https://open.spotify.com/playlist/${id}`, 'interpret-titel')).toThrow('nicht die Liederliste')
   const c = liesText(`"#","Song","Artist","Album Date","Duration","Spotify Track Id"\n1,"Way Maker","Leeland","2019-08-16","08:23","${id}"`, 'interpret-titel')[0]
   expect([c.titel, c.interpret, c.datum, c.dauer, c.spotify]).toEqual(['Way Maker', 'Leeland', '2019-08-16', 503000, id])
+})
+test('die vorgeschlagene Liste ist vollständig', () => {
+  const s = liesCsv('x', readFileSync(`public/vorlagen/${config.vorlage.datei}`))
+  expect(s.length).toBeGreaterThan(300)
+  expect(s.filter((x) => !druckbar(x))).toEqual([])
+  expect(ohneDoppelte(s)).toHaveLength(s.length)
 })
 test('sucht mit Ausweich-Interpreten und gibt bei Störung auf', async () => {
   const fragen: string[] = []
