@@ -70,7 +70,7 @@ class ITunes(Dienst):
 
     def finde(self, titel: str, interpret: str, dauer_ms: int) -> Treffer | None:
         daten = self.hole("https://itunes.apple.com/search", term=f"{interpret} {suchtitel(titel)}",
-                          media="music", entity="song", limit=25, country=self.land).get("results") or []
+                          entity="song", limit=25, country=self.land).get("results") or []
         return bester_treffer(titel, interpret, dauer_ms, [
             Treffer(str(t["trackId"]), t.get("trackName", ""), t.get("artistName", ""),
                     int(t.get("trackTimeMillis") or 0), jahr_aus(t.get("releaseDate")))

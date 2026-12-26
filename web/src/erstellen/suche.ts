@@ -1,6 +1,5 @@
 /** Songs bei iTunes suchen. Apple erlaubt etwa 20 Abfragen pro Minute. */
-import { config } from '../config'
-import { jsonp } from '../vorschau'
+import { itunesSuchadresse, jsonp } from '../vorschau'
 import { besterTreffer, jahrAus, suchtitel, WAHL, type Treffer } from './abgleich'
 import type { Song } from './daten'
 
@@ -8,8 +7,7 @@ interface Roh { trackId?: number; trackName?: string; artistName?: string; track
 export type Frage = (begriff: string) => Promise<Treffer[]>
 
 export const frageItunes: Frage = async (begriff) => {
-  const a = await jsonp<{ results?: Roh[] }>(
-    `https://itunes.apple.com/search?term=${encodeURIComponent(begriff)}&media=music&entity=song&limit=25&country=${config.land}`, 12000)
+  const a = await jsonp<{ results?: Roh[] }>(itunesSuchadresse(begriff), 12000)
   return (a.results ?? []).filter((t) => t.trackId && t.previewUrl?.startsWith('https://')).map((t) => ({
     id: String(t.trackId), titel: t.trackName ?? '', interpret: t.artistName ?? '', dauer: t.trackTimeMillis ?? 0, jahr: jahrAus(t.releaseDate ?? ''), ton: t.previewUrl!,
   }))

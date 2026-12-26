@@ -2,6 +2,12 @@ import { existsSync, readdirSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { leseHitster, passenderTreffer } from './hitster'
 import { leseKarte } from './karte'
+import { itunesSuchadresse } from './vorschau'
+
+test('die iTunes-Suche funktioniert auch auf dem iPhone', () => {
+  expect(itunesSuchadresse('a & b')).toContain('term=a%20%26%20b&entity=song')
+  expect(itunesSuchadresse('a')).not.toContain('media=')
+})
 
 test('liest alle Schreibweisen der Hitster-Codes', () => {
   expect(leseHitster('https://www.hitstergame.com/de/00237')).toEqual({ liste: 'de', nummer: '237' })

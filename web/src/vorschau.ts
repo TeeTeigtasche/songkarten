@@ -1,5 +1,5 @@
 import { config } from './config'
-import { findeLied, hauptinterpret, kurztitel, passenderTreffer, type Lied } from './hitster'
+import { findeLied, hauptinterpret, kurztitel, passenderTreffer, type HitsterKarte, type Lied } from './hitster'
 import type { Karte } from './karte'
 
 /**
@@ -51,13 +51,41 @@ async function deezerSuche(lied: Lied): Promise<string | undefined> {
   return passenderTreffer(lied, (a.data ?? []).filter((t) => t.preview), (t) => t.title, (t) => t.artist?.name ?? '')?.preview
 }
 
-interface ItunesSong { trackName?: string; artistName?: string; previewUrl?: string }
-async function itunesSuche(lied: Lied): Promise<string | undefined> {
+/**
+ * Adresse der iTunes-Suche. Bewusst ohne „media=music“: Damit leitet Apple iPhones in die Musik-App um,
+ * und es kommt nie eine Antwort. „entity=song“ allein liefert dieselben Treffer.
+ */
+export const itunesSuchadresse = (begriff: string): string =>
+  `https://itunes.apple.com/search?term=${encodeURIComponent(begriff)}&entity=song&limit=25&country=${config.land}`
+
+/** Einmal gefundene Hitster-Songs merken: Das Holen per ID klappt schneller und öfter als die Suche. */
+const MERKE = 'songkarten.hitster'
+function gemerkte(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(MERKE) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+function merke(k: HitsterKarte, id: number | undefined): void {
+  if (!id) return
+  try {
+    localStorage.setItem(MERKE, JSON.stringify({ ...gemerkte(), [`${k.liste}/${k.nummer}`]: String(id) }))
+  } catch { /* privater Modus */ }
+}
+
+interface ItunesSong { trackId?: number; trackName?: string; artistName?: string; previewUrl?: string }
+async function itunesSuche(lied: Lied, k: HitsterKarte): Promise<string | undefined> {
+  const bekannt = gemerkte()[`${k.liste}/${k.nummer}`]
+  if (bekannt && /^\d+$/.test(bekannt)) {
+    const url = await itunes(bekannt).catch(() => undefined)
+    if (url) return url
+  }
   const q = `${hauptinterpret(lied.interpret)} ${kurztitel(lied.titel)}`
-  const a = await jsonp<{ results?: ItunesSong[] }>(
-    `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=25&country=${config.land}`,
-  )
-  return passenderTreffer(lied, (a.results ?? []).filter((t) => t.previewUrl), (t) => t.trackName ?? '', (t) => t.artistName ?? '')?.previewUrl
+  const a = await jsonp<{ results?: ItunesSong[] }>(itunesSuchadresse(q))
+  const treffer = passenderTreffer(lied, (a.results ?? []).filter((t) => t.previewUrl), (t) => t.trackName ?? '', (t) => t.artistName ?? '')
+  merke(k, treffer?.trackId)
+  return treffer?.previewUrl
 }
 
 export type Dienst = 'deezer' | 'itunes'
@@ -83,7 +111,7 @@ export async function findeVorschau(karte: Karte, ohne: ReadonlySet<Dienst> = ne
     if (!lied) return { gestoert: false, unbekannt: true }
   }
   const frage = (dienst: Dienst): Promise<string | undefined> => {
-    if (lied) return dienst === 'deezer' ? deezerSuche(lied) : itunesSuche(lied)
+    if (lied) return dienst === 'deezer' ? deezerSuche(lied) : itunesSuche(lied, karte.hitster!)
     return dienst === 'deezer' ? deezer(karte.deezer!) : itunes(karte.itunes!)
   }
   // iTunes zuerst: Deezers öffentlicher Zugang endet im Januar 2027 und hilft bis dahin nur aus.
