@@ -28,6 +28,8 @@ from spotify import Spotify, SpotifyFehler
 ORDNER = Path(__file__).resolve().parent
 SONGS, AUSGABE = ORDNER / "songs.xlsx", ORDNER / "ausgabe"
 EXPORTE = ORDNER / "playlists"
+# In CSV-Listen: "Titel A | Titel B" und "Interpret A | Interpret B" werden der Reihe nach bei iTunes gesucht.
+WAHL = " | "
 
 
 class Abbruch(Exception):
@@ -68,35 +70,54 @@ def symbol_fuer(cfg: dict):
     return lambda song: next((z for m, z in muster.items() if fnmatch(song["playlist"].casefold(), m.casefold())), "note")
 
 
-def schluessel(song: dict) -> str:
-    return normal(titel_saeubern(song["titel"])) + "|" + normal(song["interpret"].split(",")[0])
+def schluessel(song: dict) -> set[str]:
+    """Woran wir denselben Song erkennen. Bei Listen mit Ausweich-Interpreten zählt jeder davon."""
+    titel = normal(titel_saeubern(song["titel"].split(WAHL)[0]))
+    return {titel + "|" + normal(i.split(",")[0]) for i in song["interpret"].split(WAHL)}
 
 
 def zusammenfuehren(alt: list[dict], neu: list[dict], playlist: str) -> tuple[int, list[str]]:
     """Hängt neue Songs an. Bestehende Zeilen mit deinen Korrekturen bleiben unberührt."""
     ids = {s["spotify_id"] for s in alt if s["spotify_id"]}
-    namen = {schluessel(s) for s in alt}
+    namen = set().union(*(schluessel(s) for s in alt))
     anzahl, doppelt = 0, []
     for n in neu:
         if n["spotify_id"] and n["spotify_id"] in ids:
             continue
-        if schluessel(n) in namen:
+        if schluessel(n) & namen:
             doppelt.append(f"{n['interpret']} – {n['titel']}")
             continue
         zeile = {k: "" for k in tabelle.SPALTEN}
         zeile.update({k: str(w) for k, w in n.items() if k in zeile})
-        zeile.update(titel=titel_saeubern(n["titel"]), sampler="ja" if n["sampler"] else "",
+        zeile.update(titel=n["titel"] if WAHL in n["titel"] else titel_saeubern(n["titel"]), sampler="ja" if n["sampler"] else "",
                      drucken="ja", playlist=playlist)
         # Fassungshinweise (Live, Remix) stehen weiter im Titel, nur "Remaster" fällt weg.
         alt.append(zeile)
         ids.add(n["spotify_id"])
-        namen.add(schluessel(n))
+        namen |= schluessel(n)
         anzahl += 1
     return anzahl, doppelt
 
 
 def ergaenzen(song: dict, itunes: ITunes, mb: MusicBrainz | None, mit_login: bool = False) -> None:
     """Fehlende IDs und Jahr nachtragen. Von Hand gesetzte Werte haben Vorrang."""
+    if WAHL in song["titel"] + song["interpret"] and not song["itunes_id"]:
+        # Alte Lieder gibt es in vielen Aufnahmen. Die erste, die iTunes kennt, kommt auf die Karte.
+        titel, interpreten = song["titel"].split(WAHL), song["interpret"].split(WAHL)
+        for i, t in ((i, t) for i in interpreten for t in titel):
+            try:
+                treffer = itunes.finde(t, i, 0)
+            except QuelleGestoert:
+                song["pruefen"] = "nicht erreichbar: iTunes – später „abgleich“ erneut starten"
+                return
+            if treffer:
+                song["itunes_id"] = treffer.id
+                break
+        else:
+            i = interpreten[0]
+        song["titel"], song["interpret"], song["abgeglichen"] = titel[0], i, "ja"
+        song["pruefen"] = "" if song["itunes_id"] else "kein Ton: keine Vorschau gefunden"
+        return
     interpret = song["interpret"].split(",")[0].strip()
     dauer = int(song["dauer_ms"]) if song["dauer_ms"].isdigit() else 0
     jahre: dict[str, int | None] = {"Spotify": jahr_aus(song["album_datum"])}
@@ -212,15 +233,10 @@ def befehl_abgleich(cfg: dict) -> None:
     bilanz(songs)
 
 
-def befehl_pdf(cfg: dict, songs: list[dict] | None = None, name: str = "karten.pdf") -> None:
-    layout = layout_aus(cfg)
-    url = cfg.get("app", {}).get("url", "").strip()
-    mit_login = cfg.get("app", {}).get("spotify_login", False)
-    alle = tabelle.lesen(SONGS) if songs is None else songs
-    if not alle:
-        raise Abbruch("songs.xlsx ist leer oder fehlt. Starte zuerst „python karten.py import“.")
+def druckbar(songs: list[dict], mit_login: bool = False) -> tuple[list[dict], list[tuple[dict, str]]]:
+    """Teilt in Songs zum Drucken und ausgelassene mit Grund. Mit „nein“ abgewählte fehlen in beiden."""
     druck, ausgelassen = [], []
-    for s in alle:
+    for s in songs:
         if s["drucken"].casefold() in ("nein", "n", "no", "0"):
             continue
         if not jahr_aus(s["jahr"]):
@@ -229,6 +245,17 @@ def befehl_pdf(cfg: dict, songs: list[dict] | None = None, name: str = "karten.p
             ausgelassen.append((s, "keine Vorschau vorhanden"))
         else:
             druck.append(s)
+    return druck, ausgelassen
+
+
+def befehl_pdf(cfg: dict, songs: list[dict] | None = None, name: str = "karten.pdf") -> None:
+    layout = layout_aus(cfg)
+    url = cfg.get("app", {}).get("url", "").strip()
+    mit_login = cfg.get("app", {}).get("spotify_login", False)
+    alle = tabelle.lesen(SONGS) if songs is None else songs
+    if not alle:
+        raise Abbruch("songs.xlsx ist leer oder fehlt. Starte zuerst „python karten.py import“.")
+    druck, ausgelassen = druckbar(alle, mit_login)
     if not druck:
         raise Abbruch("Keine druckbaren Songs gefunden.")
     AUSGABE.mkdir(exist_ok=True)

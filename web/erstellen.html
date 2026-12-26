@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14302b" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Karten erstellen – Songkarten</title>
+  </head>
+  <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="s-kreuz" viewBox="0 0 100 100"><path d="M42 100h16V44h26V28H58V0H42v28H16v16h26z"/></symbol>
+  <symbol id="s-stern" viewBox="0 0 100 100"><path d="M50 1l12.3 35 37.2.9-29.5 22.6 10.6 35.6L50 74 19.4 95.1 30 59.5.5 36.9 37.7 36z"/></symbol>
+  <symbol id="s-herz" viewBox="0 0 100 100"><path d="M50 94C0 56-4 8 28 8c14 0 22 12 22 18 0-6 8-18 22-18 32 0 28 48-22 86z"/></symbol>
+  <symbol id="s-krone" viewBox="0 0 100 100"><path d="M10 88h80l8-66-28 28L50 8 30 50 2 22z"/></symbol>
+  <symbol id="s-blitz" viewBox="0 0 100 100"><path d="M60 0L14 56h30l-8 44 50-60H54z"/></symbol>
+  <symbol id="s-note" viewBox="0 0 100 100"><path d="M34 14L94 0v77a17 13 0 1 1-8-11V16L42 26v61a17 13 0 1 1-8-11z"/></symbol>
+</svg>
+    <main class="willkommen" id="willkommen" hidden>
+      <h1>Songkarten</h1>
+      <p>Stell dir deine Lieblingslieder zusammen, druck die Karten aus und lass deine Freunde das Jahr raten.</p>
+      <form id="neuform" class="feld">
+        <label class="beschriftung"><span>Wie soll dein Profil heißen?</span><input type="text" id="neuname" maxlength="40" autocomplete="nickname" placeholder="z. B. dein Vorname" /></label>
+        <div class="zeile"><button class="knopf haupt gross">Profil erstellen</button><button class="text" type="button" id="abbruchneu" hidden>Abbrechen</button></div>
+        <p class="leise klein">Kein Konto und kein Passwort. Dein Profil bleibt nur in diesem Browser. <button class="text" type="button" data-tu="profil-laden">Profil aus Datei laden</button></p>
+        <p class="meldung schlecht" id="neufehler" role="alert" hidden></p>
+      </form>
+      <a class="text" href="./">Zum Spiel</a>
+    </main>
+
+    <main class="seite" id="seite" hidden>
+      <header>
+        <div><h1>Karten erstellen</h1><p class="leise">Lieder sammeln, Set gestalten, drucken.</p></div>
+        <div class="zeile"><a class="text" href="./">Zum Spiel</a><button class="knopf" data-tu="profil"><span class="leise">Profil</span> <b id="profilname"></b></button></div>
+      </header>
+      <p class="meldung schlecht" id="allgemein" role="alert" hidden></p>
+      <div class="arbeit">
+        <section class="feld" id="listenfeld" aria-labelledby="t1">
+          <h2 id="t1">Deine Listen</h2>
+          <div class="zeile"><button class="knopf haupt" data-tu="neue-liste">Neue Liste</button><button class="knopf" data-tu="csv">CSV laden</button></div>
+          <p class="leise klein" id="listenhilfe"></p>
+          <p class="meldung schlecht" id="listenfehler" role="alert" hidden></p>
+          <div class="listen" id="listen"></div>
+          <p class="leise klein" id="summe"></p>
+        </section>
+        <form class="feld" id="form" aria-labelledby="t2">
+          <h2 id="t2"></h2>
+          <div class="set">
+            <div class="angaben">
+              <label class="beschriftung"><span>Name</span><input type="text" id="name" maxlength="60" placeholder="z. B. Weihnachten" autocomplete="off" /></label>
+              <div class="beschriftung"><span>Zeichen auf der Vorderseite</span><div class="zeile" id="chips"></div></div>
+              <fieldset class="beschriftung"><legend>Rückseite der farbigen Karten</legend>
+                <label class="wahl"><input type="radio" name="stil" value="gruen" checked /> Grün wie die App</label>
+                <label class="wahl"><input type="radio" name="stil" value="bunt" /> Jedes Jahrzehnt eine Farbe</label>
+                <label class="wahl"><input type="radio" name="stil" value="eigen" /> Eigene Farben</label>
+                <div class="zeile" id="farben" hidden></div>
+                <p class="leise klein" id="farbhinweis" hidden>Mehrere Farben wechseln sich ab. Die erste ist auch der Rahmen vorne.</p>
+              </fieldset>
+              <label class="wahl"><input type="checkbox" id="mischen" checked /> Karten mischen</label>
+            </div>
+            <div class="karten" aria-hidden="true">
+              <div class="karte vorn"><div id="vorn"><svg class="qr" viewBox="0 0 25 25" shape-rendering="crispEdges"><path id="qr" /></svg><span class="reihe" id="vorschau"></span></div></div>
+              <div class="karte hinten"><div id="rueck"><b>Wiener Sängerknaben</b><strong>1818</strong><i>Stille Nacht</i></div></div>
+            </div>
+          </div>
+          <p class="meldung schlecht" id="formfehler" role="alert" hidden></p>
+          <div class="zeile"><button class="knopf haupt gross" id="los"></button><button class="knopf" type="button" id="abbrechen" hidden>Abbrechen</button></div>
+        </form>
+      </div>
+      <div class="feld lauf" id="lauf" hidden>
+        <div class="zeile zwischen"><span id="lauftext" role="status"></span><button class="text" type="button" data-tu="stopp">Anhalten</button></div>
+        <div class="balken"><i id="balken"></i></div>
+        <p class="leise klein">Etwa 4 Sekunden pro Lied. Lass die Seite so lange offen, der Stand wird laufend gespeichert.</p>
+      </div>
+      <section class="sets" aria-labelledby="t3"><div class="zeile zwischen"><h2 id="t3">Deine Sets</h2><button class="text" data-tu="druck">Drucker einrichten</button></div><p class="meldung" id="setmeldung" role="status" hidden></p><div class="sets innen" id="sets"></div></section>
+    </main>
+
+    <dialog id="liste" aria-label="Liste bearbeiten">
+      <div class="zeile zwischen"><input type="text" id="listenname" class="titelfeld" maxlength="60" aria-label="Name der Liste" /><button class="knopf haupt" data-zu>Fertig</button></div>
+      <form id="suchform" class="suchzeile"><input type="search" id="lied" placeholder="Titel oder Interpret suchen" aria-label="Lied suchen" /><button class="knopf haupt">Suchen</button></form>
+      <p class="meldung schlecht" id="liedfehler" role="alert" hidden></p>
+      <div class="rollen">
+        <section id="trefferfeld" hidden><div class="zeile zwischen"><h3>Gefunden</h3><button class="text" type="button" data-tu="treffer-zu">Ausblenden</button></div><p class="leise klein">Prüf das Jahr: iTunes nennt manchmal das einer Neuauflage.</p><ul class="treffer" id="treffer"></ul></section>
+        <section><div class="zeile zwischen"><h3 id="songzahl"></h3><div class="zeile"><button class="knopf" type="button" id="fehlende" data-tu="fehlende" hidden>Fehlende suchen</button><button class="text" type="button" data-tu="liste-speichern">Als CSV speichern</button></div></div><ul class="songs" id="songs"></ul></section>
+      </div>
+    </dialog>
+    <dialog id="waehler" aria-label="Zeichen wählen">
+      <div class="zeile zwischen"><h2>Bis zu drei Zeichen</h2><button class="knopf haupt" data-zu>Fertig</button></div>
+      <input type="search" id="suche" placeholder="Suchen, z. B. Engel, Baum, Herz" aria-label="Emoji suchen" />
+      <div class="auswahl" id="auswahl"></div>
+    </dialog>
+    <dialog id="profil" class="schmal" aria-label="Profile">
+      <div class="zeile zwischen"><h2>Profile</h2><button class="knopf" data-zu>Schließen</button></div>
+      <div class="listen" id="profile"></div>
+      <div class="zeile"><button class="knopf" data-tu="profil-neu">Neues Profil</button><button class="knopf" data-tu="profil-speichern">Als Datei speichern</button><button class="knopf" data-tu="profil-laden">Aus Datei laden</button></div>
+      <p class="leise klein">Profile bleiben nur in diesem Browser. Löschst du die Browserdaten, sind sie weg, und iPhones räumen selten besuchte Seiten von selbst auf. Speichere dein Profil deshalb ab und zu als Datei. So kommt es auch auf ein anderes Gerät.</p>
+      <button class="text" data-tu="profil-weg">Dieses Profil löschen</button>
+    </dialog>
+    <dialog id="druck" class="schmal" aria-label="Drucker einrichten">
+      <div class="zeile zwischen"><h2>Drucker einrichten</h2><button class="knopf haupt" data-zu>Fertig</button></div>
+      <p>Druck zuerst die Testseite: beidseitig, in tatsächlicher Größe (100 %), an der langen Kante gespiegelt. Halte sie gegen das Licht. Vorne und hinten müssen gleiche Zahlen aufeinanderliegen.</p>
+      <button class="knopf" data-tu="testseite">Testseite laden</button>
+      <label class="wahl"><input type="checkbox" id="kurz" /> Falsche Zahlen liegen aufeinander</label>
+      <div class="zeile"><label class="beschriftung mass"><span>Rückseite nach rechts (mm)</span><input type="number" id="vx" step="0.5" min="-20" max="20" /></label><label class="beschriftung mass"><span>Rückseite nach oben (mm)</span><input type="number" id="vy" step="0.5" min="-20" max="20" /></label></div>
+    </dialog>
+    <dialog id="frage" class="schmal"><p id="fragetext"></p><div class="zeile"><button class="knopf haupt" id="ja"></button><button class="knopf" data-zu>Abbrechen</button></div></dialog>
+    <input type="file" id="csvdatei" accept=".csv,.zip,text/csv" multiple hidden />
+    <input type="file" id="profildatei" accept=".json,application/json" hidden />
+    <script type="module" src="/src/erstellen/main.ts"></script>
+  </body>
+</html>

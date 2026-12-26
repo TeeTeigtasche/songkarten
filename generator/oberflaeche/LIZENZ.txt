@@ -1,0 +1,4 @@
+emojis.zip: Grafiken aus Twemoji (Copyright Twitter, Inc. und Mitwirkende), Lizenz CC-BY 4.0,
+https://creativecommons.org/licenses/by/4.0/ – hier als PNG gerendert. Quelle: https://github.com/jdecked/twemoji
+Deutsche Suchwörter: emojibase-data von Miles Johnson, MIT-Lizenz.
+schrift.woff2: Bricolage Grotesque, SIL Open Font License 1.1.

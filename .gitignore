@@ -9,3 +9,4 @@ generator/.spotify_token.json
 generator/songs*.xlsx
 generator/ausgabe/
 generator/playlists/
+generator/sets/

@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Songkarten</title>
+<link rel="icon" href="/emoji/1f3b5">
+<style>
+@font-face { font-family: Bricolage; src: url(/schrift.woff2) format('woff2'); font-weight: 200 800; }
+:root {
+  --nacht: #14302b; --rille: #0c1f1b; --flaeche: #1a3b34; --linie: #2c5349; --papier: #f4ead5; --moos: #9dbfae;
+  --signal: #ff7a45; --tinte: #2a0f04; --warn: #ffd166; color-scheme: dark;
+  font-family: Bricolage, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--nacht); color: var(--papier); font-size: 1rem; line-height: 1.45; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid var(--papier); outline-offset: 2px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 2.6rem; line-height: 1; font-weight: 800; letter-spacing: -.03em; }
+h2 { font-size: 1.35rem; font-weight: 800; letter-spacing: -.01em; }
+[hidden] { display: none !important; }
+.seite { max-width: 72rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+header { display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin-bottom: 1.75rem; }
+.leise { color: var(--moos); }
+.klein { font-size: .9rem; }
+.arbeit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 1.25rem; align-items: start; }
+@media (max-width: 56rem) { .arbeit { grid-template-columns: minmax(0, 1fr); } }
+.feld { background: var(--flaeche); border-radius: 1.1rem; padding: 1.4rem; display: grid; gap: 1.1rem; min-width: 0; }
+.knopf { padding: .5rem 1rem; border-radius: 2rem; border: 1.5px solid var(--linie); font-weight: 600; white-space: nowrap; }
+.knopf:hover:not(:disabled) { border-color: var(--moos); }
+.haupt { background: var(--signal); color: var(--tinte); border-color: var(--signal); font-weight: 800; }
+.haupt:hover:not(:disabled) { border-color: var(--papier); }
+.gross { font-size: 1.15rem; padding: .8rem 1.5rem; }
+.text { background: none; text-decoration: underline; text-underline-offset: .2em; color: var(--moos); padding: .25rem; }
+.text:hover { color: var(--papier); }
+
+.ablage { border: 2px dashed var(--linie); border-radius: .9rem; padding: 1.3rem 1rem; text-align: center; cursor: pointer; display: grid; gap: .2rem; justify-items: center; width: 100%; }
+.ablage:hover, .ziehen .ablage { border-color: var(--signal); background: #ff7a4514; }
+.listen { display: grid; gap: .35rem; max-height: 21rem; overflow: auto; margin: 0 -.4rem; padding: 0 .4rem; }
+.liste { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .7rem; align-items: center; padding: .55rem .7rem; border-radius: .7rem; background: var(--nacht); cursor: pointer; }
+.liste:has(:checked) { box-shadow: inset 0 0 0 1.5px var(--signal); }
+.liste b { font-weight: 600; overflow-wrap: anywhere; line-height: 1.25; }
+.liste small { display: block; color: var(--warn); }
+input[type=checkbox], input[type=radio] { width: 1.15rem; height: 1.15rem; accent-color: var(--signal); margin: 0; }
+.weg { color: var(--moos); font-size: 1.2rem; line-height: 1; padding: .2rem .45rem; border-radius: .4rem; }
+.weg:hover { color: var(--papier); background: var(--linie); }
+.zeile { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.zwischen { justify-content: space-between; }
+
+.set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.5rem; }
+@media (max-width: 40rem) { .set { grid-template-columns: minmax(0, 1fr); } header { align-items: start; } }
+.angaben { display: grid; gap: 1.1rem; align-content: start; }
+.beschriftung { display: grid; gap: .4rem; border: 0; padding: 0; margin: 0; }
+.beschriftung > span, legend { font-weight: 600; padding: 0; }
+legend { margin-bottom: .4rem; }
+input[type=text], input[type=search] { background: var(--rille); border: 1.5px solid var(--linie); border-radius: .7rem; padding: .6rem .8rem; width: 100%; min-width: 0; }
+input::placeholder { color: #7f9f90; }
+label.wahl { display: flex; gap: .55rem; align-items: center; cursor: pointer; }
+.zeichen { width: 1.5em; height: 1.5em; display: inline-block; vertical-align: middle; object-fit: contain; flex: none; }
+.chip { display: inline-flex; align-items: center; gap: .3rem; background: var(--papier); color: var(--nacht); border-radius: .7rem; padding: .35rem .5rem; font-size: 1.15rem; }
+.chip:hover { box-shadow: 0 0 0 2px var(--signal); }
+.chip span { font-size: 1rem; }
+.farbe { position: relative; width: 2.6rem; height: 2.6rem; }
+.farbe input { width: 100%; height: 100%; padding: 0; border: 2px solid var(--papier); border-radius: .7rem; background: none; cursor: pointer; overflow: hidden; }
+.farbe input::-webkit-color-swatch-wrapper { padding: 0; } .farbe input::-webkit-color-swatch { border: 0; } .farbe input::-moz-color-swatch { border: 0; }
+.farbe button { position: absolute; top: -.5rem; right: -.5rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--papier); color: var(--nacht); font-size: .9rem; line-height: 1; padding: 0; }
+.karten { display: grid; gap: .8rem; }
+@media (max-width: 40rem) { .karten { grid-template-columns: 1fr 1fr; } }
+.karte { width: 11rem; max-width: 100%; aspect-ratio: 1; background: #fff; border-radius: .35rem; padding: 5%; color: var(--nacht); }
+.karte > div { height: 100%; border-radius: .75rem; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.vorn > div { border: 2.5px solid var(--nacht); justify-content: space-between; padding: 5% 0 4%; }
+.vorn svg.qr { width: 71%; }
+.vorn .reihe { display: flex; gap: .25rem; font-size: .84rem; }
+.hinten > div { color: #fff; justify-content: space-evenly; padding: .5rem; line-height: 1.15; }
+.hinten b { font-size: .8rem; } .hinten strong { font-size: 2.7rem; line-height: 1; font-weight: 800; } .hinten i { font-size: .75rem; font-style: normal; }
+
+.balken { height: .6rem; border-radius: 1rem; background: var(--rille); overflow: hidden; }
+.balken i { display: block; height: 100%; background: var(--signal); width: 0; transition: width .4s; }
+.lauf { display: grid; gap: .5rem; }
+.meldung { padding: .7rem 1rem; border-radius: .7rem; background: var(--rille); border: 1.5px solid var(--linie); }
+.meldung.schlecht { border-color: var(--warn); }
+
+.sets { margin-top: 2.2rem; display: grid; gap: .8rem; }
+.fertig { background: var(--flaeche); border-radius: 1.1rem; padding: 1rem 1.3rem; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1rem; align-items: center; }
+.fertig .marke { background: var(--papier); color: var(--nacht); border-radius: .7rem; padding: .5rem .6rem; font-size: 1.2rem; display: flex; gap: .2rem; }
+.fertig h3 { margin: 0; font-size: 1.2rem; font-weight: 800; overflow-wrap: anywhere; }
+.fertig .zeile:last-child { justify-content: end; }
+@media (max-width: 56rem) { .fertig { grid-template-columns: auto minmax(0, 1fr); } .fertig .zeile:last-child { grid-column: 1 / -1; justify-content: start; } }
+
+dialog { background: var(--nacht); color: var(--papier); border: 1.5px solid var(--linie); border-radius: 1.1rem; padding: 1.4rem; width: min(66rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); }
+dialog::backdrop { background: #081512cc; }
+dialog.schmal { width: min(30rem, calc(100vw - 2rem)); }
+dialog[open] { display: flex; flex-direction: column; gap: 1rem; }
+.auswahl { overflow: auto; height: 24rem; padding: .2rem; }
+.auswahl h3 { margin: .8rem 0 .4rem; font-size: .95rem; color: var(--moos); font-weight: 600; }
+.gitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.9rem, 1fr)); gap: .3rem; }
+.gitter button { aspect-ratio: 1; border-radius: .6rem; display: grid; place-items: center; font-size: 1.25rem; }
+.gitter button:hover { background: var(--linie); }
+.gitter button.an { background: var(--papier); color: var(--nacht); }
+.tabelle { overflow: auto; flex: 1; min-height: 12rem; }
+table { border-collapse: collapse; width: 100%; min-width: 44rem; }
+th { text-align: left; position: sticky; top: 0; background: var(--nacht); color: var(--moos); font-weight: 600; padding: .4rem; z-index: 1; }
+td { padding: .2rem .4rem; border-top: 1px solid var(--linie); vertical-align: middle; }
+td input[type=text] { background: none; border-color: transparent; padding: .35rem .5rem; border-radius: .4rem; }
+td input[type=text]:hover, td input[type=text]:focus { border-color: var(--linie); background: var(--rille); }
+td.jahr { width: 5.5rem; font-variant-numeric: tabular-nums; }
+td small { color: var(--warn); }
+tr.aus input[type=text] { opacity: .45; text-decoration: line-through; }
+.hoeren { width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--linie); font-size: .8rem; }
+.hoeren.an { background: var(--signal); color: var(--tinte); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="s-kreuz" viewBox="0 0 100 100"><path d="M42 100h16V44h26V28H58V0H42v28H16v16h26z"/></symbol>
+  <symbol id="s-stern" viewBox="0 0 100 100"><path d="M50 1l12.3 35 37.2.9-29.5 22.6 10.6 35.6L50 74 19.4 95.1 30 59.5.5 36.9 37.7 36z"/></symbol>
+  <symbol id="s-herz" viewBox="0 0 100 100"><path d="M50 94C0 56-4 8 28 8c14 0 22 12 22 18 0-6 8-18 22-18 32 0 28 48-22 86z"/></symbol>
+  <symbol id="s-krone" viewBox="0 0 100 100"><path d="M10 88h80l8-66-28 28L50 8 30 50 2 22z"/></symbol>
+  <symbol id="s-blitz" viewBox="0 0 100 100"><path d="M60 0L14 56h30l-8 44 50-60H54z"/></symbol>
+  <symbol id="s-note" viewBox="0 0 100 100"><path d="M34 14L94 0v77a17 13 0 1 1-8-11V16L42 26v61a17 13 0 1 1-8-11z"/></symbol>
+</svg>
+<div class="seite">
+  <header>
+    <div><h1>Songkarten</h1><p class="leise">Listen ankreuzen, Zeichen wählen, Karten drucken.</p></div>
+    <button class="knopf" id="beenden">Beenden</button>
+  </header>
+
+  <div class="arbeit">
+    <section class="feld" id="listenfeld" aria-labelledby="t1">
+      <h2 id="t1">Deine Listen</h2>
+      <button class="ablage" id="ablage" type="button"><b>CSV-Dateien hierher ziehen</b><span class="leise klein">oder klicken und mehrere auswählen</span></button>
+      <input type="file" id="dateien" accept=".csv,.zip" multiple hidden>
+      <p class="meldung schlecht" id="listenfehler" role="alert" hidden></p>
+      <div class="zeile zwischen" id="allezeile"><label class="wahl"><input type="checkbox" id="allean"> Alle ankreuzen</label><span class="leise klein" id="summe"></span></div>
+      <div class="listen" id="listen"></div>
+    </section>
+
+    <form class="feld" id="form" aria-labelledby="t2">
+      <h2 id="t2">Neues Karten-Set</h2>
+      <div class="set">
+        <div class="angaben">
+          <label class="beschriftung" id="namefeld"><span>Name der Kategorie</span><input type="text" id="name" maxlength="60" placeholder="z. B. Weihnachten" autocomplete="off"></label>
+          <div class="beschriftung"><span>Zeichen auf der Vorderseite</span><div class="zeile" id="chips"></div></div>
+          <fieldset class="beschriftung"><legend>Rückseite der farbigen Karten</legend>
+            <label class="wahl"><input type="radio" name="stil" value="gruen" checked> Grün wie die App</label>
+            <label class="wahl"><input type="radio" name="stil" value="bunt"> Jedes Jahrzehnt eine Farbe</label>
+            <label class="wahl"><input type="radio" name="stil" value="eigen"> Eigene Farben</label>
+            <div class="zeile" id="farben" hidden></div>
+            <p class="leise klein" id="farbhinweis" hidden>Mehrere Farben wechseln sich ab. Die erste ist auch der Rahmen vorne.</p></fieldset>
+          <label class="wahl"><input type="checkbox" id="mischen" checked> Karten mischen</label>
+        </div>
+        <div class="karten" aria-hidden="true">
+          <div class="karte vorn"><div><svg class="qr" viewBox="0 0 25 25" shape-rendering="crispEdges"><path id="qr" fill="#000"/></svg><span class="reihe" id="vorschau"></span></div></div>
+          <div class="karte hinten"><div id="rueck"><b>Wiener Sängerknaben</b><strong>1818</strong><i>Stille Nacht</i></div></div>
+        </div>
+      </div>
+      <div class="zeile"><button class="knopf haupt gross" id="los">Karten-Set erstellen</button><button class="knopf" type="button" id="abbrechen" hidden>Abbrechen</button></div>
+      <p class="meldung schlecht" id="formfehler" role="alert" hidden></p>
+      <div class="lauf" id="lauf" hidden>
+        <div class="zeile zwischen"><span id="lauftext" role="status"></span><button class="text" type="button" id="stopp">Anhalten</button></div>
+        <div class="balken"><i id="balken"></i></div>
+        <p class="leise klein">Neue Songs sucht das Programm einmalig bei iTunes, das dauert etwa 4 Sekunden pro Song.</p>
+      </div>
+      <p class="meldung" id="laufmeldung" role="status" hidden></p>
+    </form>
+  </div>
+
+  <section class="sets" aria-labelledby="t3"><h2 id="t3">Deine Sets</h2><div id="sets" class="sets" style="margin:0"></div></section>
+</div>
+
+<dialog id="waehler" aria-label="Zeichen wählen">
+  <div class="zeile zwischen"><h2>Bis zu drei Zeichen wählen</h2><button class="knopf haupt" data-zu>Fertig</button></div>
+  <input type="search" id="suche" placeholder="Suchen, z. B. Engel, Baum, Herz" aria-label="Emoji suchen">
+  <div class="auswahl" id="auswahl"></div>
+</dialog>
+<dialog id="songs" aria-label="Songs im Set">
+  <div class="zeile zwischen"><h2 id="songtitel"></h2><div class="zeile"><button class="knopf" data-zu>Schließen</button><button class="knopf haupt" id="speichern">Speichern und PDFs erneuern</button></div></div>
+  <div class="zeile zwischen"><p class="leise klein">Ohne Häkchen wird die Karte nicht gedruckt. Änderungen kommen auch in die PDFs.</p><label class="wahl klein"><input type="checkbox" id="nurpruefen"> Nur Songs zum Prüfen</label></div>
+  <p class="meldung schlecht" id="songfehler" role="alert" hidden></p>
+  <div class="tabelle"><table><thead><tr><th>Drucken</th><th><span hidden>Anhören</span></th><th style="width:36%">Titel</th><th style="width:28%">Interpret</th><th>Jahr</th><th>Hinweis</th></tr></thead><tbody id="zeilen"></tbody></table></div>
+</dialog>
+<dialog id="frage" class="schmal"><p id="fragetext"></p><div class="zeile"><button class="knopf haupt" id="ja"></button><button class="knopf" data-zu>Abbrechen</button></div></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const SYMBOLE = { kreuz: 'Kreuz', note: 'Note', stern: 'Stern', herz: 'Herz', krone: 'Krone', blitz: 'Blitz' };
+let stand = { listen: [], sets: [] }, zeichen = ['kreuz'], angekreuzt = new Set(), bearbeitet = null, emojis = [], offenesSet = null;
+const ton = new Audio(); let tonKnopf = null;
+
+function neu(tag, eigenschaften = {}, ...kinder) {
+  const e = Object.assign(document.createElement(tag), eigenschaften);
+  e.append(...kinder.filter(k => k != null));
+  return e;
+}
+async function ruf(pfad, daten, roh) {
+  let a;
+  try {
+    a = await fetch(pfad, daten === undefined && !roh ? {} : { method: 'POST', headers: { 'X-Songkarten': '1' }, body: roh ?? JSON.stringify(daten) });
+  } catch { throw new Error('Songkarten läuft nicht mehr. Starte es noch einmal mit einem Doppelklick.'); }
+  const j = await a.json();
+  if (!a.ok) throw new Error(j.fehler || 'Das hat nicht geklappt.');
+  return j;
+}
+const zeige = (id, text) => { $(id).textContent = text || ''; $(id).hidden = !text; };
+function bild(z) {
+  if (SYMBOLE[z]) {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    s.setAttribute('class', 'zeichen'); s.setAttribute('fill', 'currentColor'); u.setAttribute('href', '#s-' + z);
+    if (z) s.style.padding = '.18em';
+    s.append(u); return s;
+  }
+  return neu('img', { className: 'zeichen', src: '/emoji/' + z, alt: '', loading: 'lazy' });
+}
+const nameVon = z => SYMBOLE[z] || (emojis.find(e => e[0] === z)?.[2].split(' ')[0] ?? 'Emoji');
+function frage(text, ja) {
+  $('fragetext').textContent = text; $('ja').textContent = ja; $('frage').showModal();
+  return new Promise(gut => {
+    $('ja').onclick = () => { gut(true); $('frage').close(); };
+    $('frage').onclose = () => gut(false);
+  });
+}
+
+// Listen
+function maleListen() {
+  $('listen').replaceChildren(...stand.listen.map(l => {
+    const k = neu('input', { type: 'checkbox', checked: angekreuzt.has(l.name), disabled: !!l.fehler });
+    k.onchange = () => { k.checked ? angekreuzt.add(l.name) : angekreuzt.delete(l.name); maleSumme(); };
+    const weg = neu('button', { className: 'weg', type: 'button', textContent: '×', title: 'Liste entfernen' });
+    weg.setAttribute('aria-label', `Liste ${l.name} entfernen`);
+    weg.onclick = async e => {
+      e.preventDefault();
+      if (!await frage(`Liste „${l.name}“ entfernen? Fertige Sets bleiben erhalten.`, 'Entfernen')) return;
+      try { await ruf('/liste-loeschen', { name: l.name }); angekreuzt.delete(l.name); await lade(); } catch (f) { zeige('listenfehler', f.message); }
+    };
+    return neu('label', { className: 'liste' }, k, neu('span', {}, neu('b', { textContent: l.name }), l.fehler ? neu('small', { textContent: l.fehler }) : null),
+      neu('span', { className: 'leise klein', textContent: l.fehler ? '' : `${l.anzahl} ${l.anzahl === 1 ? 'Song' : 'Songs'}` }), weg);
+  }));
+  maleSumme();
+}
+function maleSumme() {
+  const gut = stand.listen.filter(l => !l.fehler), an = gut.filter(l => angekreuzt.has(l.name));
+  $('allezeile').hidden = !gut.length;
+  $('allean').checked = gut.length > 0 && an.length === gut.length;
+  $('allean').indeterminate = an.length > 0 && an.length < gut.length;
+  $('summe').textContent = an.length ? `${an.length} gewählt, ${an.reduce((s, l) => s + l.anzahl, 0)} Songs` : '';
+}
+$('allean').onchange = e => { stand.listen.filter(l => !l.fehler).forEach(l => e.target.checked ? angekreuzt.add(l.name) : angekreuzt.delete(l.name)); maleListen(); };
+async function nimm(dateien) {
+  const fehler = [];
+  zeige('listenfehler', '');
+  for (const d of dateien) {
+    try { (await ruf('/liste?name=' + encodeURIComponent(d.name), null, d)).namen.forEach(n => angekreuzt.add(n)); }
+    catch (f) { fehler.push(f.message); }
+  }
+  await lade().catch(f => fehler.push(f.message));
+  zeige('listenfehler', fehler.join(' '));
+}
+$('ablage').onclick = () => $('dateien').click();
+$('dateien').onchange = async e => { await nimm([...e.target.files]); e.target.value = ''; };
+addEventListener('dragover', e => { e.preventDefault(); $('listenfeld').classList.add('ziehen'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('listenfeld').classList.remove('ziehen'); });
+addEventListener('drop', e => { e.preventDefault(); $('listenfeld').classList.remove('ziehen'); if (e.dataTransfer.files.length) nimm([...e.dataTransfer.files]); });
+
+// Zeichen
+function maleZeichen() {
+  const knopf = neu('button', { type: 'button', className: 'knopf', textContent: 'Emoji wählen' });
+  knopf.onclick = () => { $('suche').value = ''; maleAuswahl(); $('waehler').showModal(); $('suche').focus(); };
+  $('chips').replaceChildren(...zeichen.map(z => {
+    const c = neu('button', { type: 'button', className: 'chip', title: 'Entfernen' }, bild(z), neu('span', { textContent: '×' }));
+    c.setAttribute('aria-label', `${nameVon(z)} entfernen`);
+    c.onclick = () => { zeichen = zeichen.filter(x => x !== z); maleZeichen(); };
+    return c;
+  }), knopf);
+  $('vorschau').replaceChildren(...(zeichen.length ? zeichen : ['note']).map(bild));
+}
+function maleAuswahl() {
+  const wort = $('suche').value.trim().toLowerCase(), gruppen = new Map([['Schlicht', Object.entries(SYMBOLE).map(([z, n]) => [z, '', n.toLowerCase()])]]);
+  for (const e of emojis) { if (!gruppen.has(e[1])) gruppen.set(e[1], []); gruppen.get(e[1]).push(e); }
+  const teile = [];
+  for (const [g, liste] of gruppen) {
+    const passend = liste.filter(e => !wort || e[2].includes(wort));
+    if (wort) passend.sort((a, b) => b[2].startsWith(wort) - a[2].startsWith(wort));
+    if (!passend.length) continue;
+    teile.push(neu('h3', { textContent: g }), neu('div', { className: 'gitter' }, ...passend.map(e => {
+      const b = neu('button', { type: 'button', title: e[2].split(' ').slice(0, 3).join(' '), className: zeichen.includes(e[0]) ? 'an' : '' }, bild(e[0]));
+      b.setAttribute('aria-label', e[2]); b.setAttribute('aria-pressed', zeichen.includes(e[0]));
+      b.onclick = () => {
+        if (zeichen.includes(e[0])) zeichen = zeichen.filter(z => z !== e[0]);
+        else zeichen = [...zeichen, e[0]].slice(-3);
+        $('auswahl').querySelectorAll('button').forEach(x => { const an = zeichen.includes(x.dataset.z); x.className = an ? 'an' : ''; x.setAttribute('aria-pressed', an); });
+        maleZeichen();
+      };
+      b.dataset.z = e[0];
+      return b;
+    })));
+  }
+  $('auswahl').replaceChildren(...(teile.length ? teile : [neu('p', { className: 'leise', textContent: 'Nichts gefunden. Versuche ein anderes Wort.' })]));
+}
+$('suche').oninput = maleAuswahl;
+document.querySelectorAll('[data-zu]').forEach(k => k.onclick = () => k.closest('dialog').close());
+const VORSCHLAEGE = ['#7a1f3d', '#1f4e8c', '#e0a526', '#2f6b3a', '#5b3b8c', '#b5482a'];
+let farben = ['#7a1f3d'];
+const hell = f => { const [r, g, b] = [1, 3, 5].map(i => { const k = parseInt(f.slice(i, i + 2), 16) / 255; return k <= .04045 ? k / 12.92 : ((k + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+function maleFarben() {
+  const mehr = neu('button', { type: 'button', className: 'knopf', textContent: 'Farbe dazu', hidden: farben.length > 5 });
+  mehr.onclick = () => { farben.push(VORSCHLAEGE.find(f => !farben.includes(f)) ?? '#444444'); maleFarben(); };
+  $('farben').replaceChildren(...farben.map((f, i) => {
+    const w = neu('input', { type: 'color', value: f }); w.setAttribute('aria-label', `Farbe ${i + 1} ändern`);
+    w.oninput = () => { farben[i] = w.value; maleStil(i); };
+    const x = neu('button', { type: 'button', textContent: '×', hidden: farben.length < 2 }); x.setAttribute('aria-label', `Farbe ${i + 1} entfernen`);
+    x.onclick = () => { farben.splice(i, 1); maleFarben(); };
+    return neu('span', { className: 'farbe' }, w, x);
+  }), mehr);
+  maleStil(farben.length - 1);
+}
+const maleStil = nr => {
+  const stil = $('form').elements.stil.value, gruen = stil === 'gruen', eigen = stil === 'eigen', r = $('rueck');
+  $('farben').hidden = $('farbhinweis').hidden = !eigen;
+  const vorn = eigen && 1.05 / (hell(farben[0]) + .05) >= 3 ? farben[0] : '#14302b';
+  document.querySelector('.vorn > div').style.borderColor = vorn; $('vorschau').style.color = vorn;
+  if (eigen) {
+    const f = farben[Number.isInteger(nr) ? nr : 0], h = hell(f), schrift = 1.05 / (h + .05) >= (h + .05) / (hell('#111111') + .05) ? '#fff' : '#111';
+    r.style.background = f; r.style.color = schrift; r.querySelector('strong').style.color = schrift;
+    return;
+  }
+  r.style.background = gruen ? '#14302b' : '#3a3a3a'; r.style.color = gruen ? '#f4ead5' : '#fff';
+  r.querySelector('strong').style.color = gruen ? '#ff7a45' : '#fff';
+};
+document.querySelectorAll('[name=stil]').forEach(r => r.onchange = () => maleStil());
+
+// Set erstellen
+function formular(s) {
+  bearbeitet = s?.name ?? null;
+  $('t2').textContent = s ? `„${s.name}“ bearbeiten` : 'Neues Karten-Set';
+  $('los').textContent = s ? 'Änderungen übernehmen' : 'Karten-Set erstellen';
+  $('abbrechen').hidden = !s; $('namefeld').hidden = !!s;
+  $('name').value = s?.name ?? '';
+  zeichen = s ? [...s.zeichen] : ['kreuz'];
+  angekreuzt = new Set(s ? s.listen.filter(n => stand.listen.some(l => l.name === n)) : []);
+  $('mischen').checked = s?.mischen ?? true;
+  $('form').elements.stil.value = s?.stil ?? 'gruen';
+  farben = s?.farben?.length ? [...s.farben] : ['#7a1f3d'];
+  zeige('formfehler', ''); zeige('laufmeldung', ''); maleListen(); maleZeichen(); maleFarben();
+}
+$('abbrechen').onclick = () => formular(null);
+$('form').onsubmit = async e => {
+  e.preventDefault(); zeige('formfehler', '');
+  if (!bearbeitet && !$('name').value.trim()) { zeige('formfehler', 'Gib der Kategorie einen Namen.'); return $('name').focus(); }
+  try {
+    await ruf('/set', { neu: !bearbeitet, name: bearbeitet ?? $('name').value, zeichen: zeichen.length ? zeichen : ['note'], listen: stand.listen.map(l => l.name).filter(n => angekreuzt.has(n)),
+      mischen: $('mischen').checked, stil: $('form').elements.stil.value, farben });
+    formular(null); folge();
+  } catch (f) { zeige('formfehler', f.message); }
+};
+$('stopp').onclick = () => { $('stopp').disabled = true; ruf('/stopp', {}).catch(() => {}); };
+let folgt = false;
+async function folge() {
+  if (folgt) return;
+  folgt = true; zeige('laufmeldung', ''); $('stopp').disabled = false;
+  try {
+    for (;;) {
+      const a = await ruf('/auftrag');
+      $('lauf').hidden = !a.laeuft; $('los').disabled = a.laeuft;
+      if (!a.laeuft) { zeige('laufmeldung', a.fehler || a.meldung); $('laufmeldung').classList.toggle('schlecht', !!a.fehler); break; }
+      $('lauftext').textContent = a.gesamt ? `„${a.name}“: ${a.fertig} von ${a.gesamt} – ${a.titel}` : `„${a.name}“ wird vorbereitet`;
+      $('balken').style.width = (a.gesamt ? 100 * a.fertig / a.gesamt : 3) + '%';
+      await new Promise(w => setTimeout(w, 700));
+    }
+    await lade();
+  } catch (f) { $('lauf').hidden = true; $('los').disabled = false; zeige('formfehler', f.message); }
+  finally { folgt = false; }
+}
+
+// Fertige Sets
+function maleSets() {
+  if (!stand.sets.length) return $('sets').replaceChildren(neu('p', { className: 'leise', textContent: 'Noch kein Set. Kreuze oben Listen an und gib der Kategorie einen Namen.' }));
+  $('sets').replaceChildren(...stand.sets.map(s => {
+    const tu = (text, fn, klasse = 'knopf') => { const k = neu('button', { type: 'button', className: klasse, textContent: text }); k.onclick = () => Promise.resolve(fn()).catch(f => zeige('formfehler', f.message)); return k; };
+    const pdf = art => () => { open(`/pdf/${encodeURIComponent(s.name)}/${art}?${Date.now()}`, '_blank'); };
+    const infos = [`${s.karten} ${s.karten === 1 ? 'Karte' : 'Karten'}`, `${Math.ceil(s.karten / 12)} Blatt`];
+    if (s.offen) infos.push(`${s.offen} noch nicht gesucht`);
+    if (s.ausgelassen > s.offen) infos.push(`${s.ausgelassen - s.offen} ohne Ton oder Jahr`);
+    return neu('article', { className: 'fertig' }, neu('div', { className: 'marke' }, ...s.zeichen.map(bild)),
+      neu('div', {}, neu('h3', { textContent: s.name }), neu('p', { className: 'leise klein', textContent: infos.join(' · ') })),
+      neu('div', { className: 'zeile' },
+        s.offen ? tu('Weitersuchen', async () => { await ruf('/weiter', { name: s.name }); folge(); }, 'knopf haupt') : null,
+        s.pdf ? tu('PDF farbig', pdf('farbig'), s.offen ? 'knopf' : 'knopf haupt') : null, s.pdf ? tu('PDF schlicht', pdf('schlicht')) : null,
+        tu('Songs', () => zeigeSongs(s.name)), tu('Bearbeiten', () => { formular(s); $('form').scrollIntoView({ block: 'center' }); }),
+        tu('Ordner', () => ruf('/ordner', { name: s.name }), 'text'),
+        tu('Löschen', async () => { if (await frage(`Set „${s.name}“ mit seinen PDFs löschen? Das lässt sich nicht rückgängig machen.`, 'Löschen')) { await ruf('/set-loeschen', { name: s.name }); if (bearbeitet === s.name) formular(null); await lade(); } }, 'text')));
+  }));
+}
+
+// Songs im Set
+async function zeigeSongs(name) {
+  offenesSet = await ruf('/set/' + encodeURIComponent(name));
+  $('songtitel').textContent = `Songs in „${name}“`; $('nurpruefen').checked = false; zeige('songfehler', '');
+  maleSongs(); $('songs').showModal();
+}
+function maleSongs() {
+  $('zeilen').replaceChildren(...offenesSet.songs.map(s => {
+    const tr = neu('tr', { className: s.drucken === 'nein' ? 'aus' : '' });
+    const feld = (f, name) => { const i = neu('input', { type: 'text', value: s[f] }); i.setAttribute('aria-label', name); i.oninput = () => { s[f] = i.value; s.neu = true; }; return i; };
+    const an = neu('input', { type: 'checkbox', checked: s.drucken !== 'nein' }); an.setAttribute('aria-label', `${s.titel} drucken`);
+    an.onchange = () => { s.drucken = an.checked ? 'ja' : 'nein'; s.neu = true; tr.className = an.checked ? '' : 'aus'; };
+    const h = neu('button', { type: 'button', className: 'hoeren', textContent: '▶' }); h.setAttribute('aria-label', `${s.titel} anhören`); h.hidden = !s.itunes_id;
+    h.onclick = () => hoere(h, s.itunes_id);
+    tr.hidden = $('nurpruefen').checked && !s.pruefen && s.itunes_id && s.jahr;
+    const hinweis = s.pruefen || (!s.itunes_id ? 'noch nicht gesucht' : !s.jahr ? 'Jahr fehlt' : '');
+    tr.append(neu('td', {}, an), neu('td', {}, h), neu('td', {}, feld('titel', 'Titel')), neu('td', {}, feld('interpret', 'Interpret')), neu('td', { className: 'jahr' }, feld('jahr', 'Jahr')), neu('td', {}, neu('small', { textContent: hinweis })));
+    return tr;
+  }));
+}
+function stille() { ton.pause(); if (tonKnopf) { tonKnopf.textContent = '▶'; tonKnopf.classList.remove('an'); tonKnopf = null; } }
+async function hoere(k, id) {
+  const gleich = tonKnopf === k; stille(); if (gleich) return;
+  tonKnopf = k; k.textContent = '■'; k.classList.add('an'); zeige('songfehler', '');
+  try { const { url } = await ruf('/vorschau/' + id); if (tonKnopf !== k) return; ton.src = url; await ton.play(); }
+  catch (f) { if (tonKnopf === k) { stille(); zeige('songfehler', f.name === 'Error' ? f.message : 'Der Ton lässt sich gerade nicht abspielen.'); } }
+}
+ton.onended = stille; $('songs').onclose = stille;
+$('nurpruefen').onchange = maleSongs;
+$('speichern').onclick = async () => {
+  const neue = offenesSet.songs.filter(s => s.neu).map(s => ({ kennung: s.kennung, titel: s.titel, interpret: s.interpret, jahr: s.jahr, drucken: s.drucken !== 'nein' }));
+  $('speichern').disabled = true;
+  try { if (neue.length) await ruf('/songs', { name: offenesSet.name, songs: neue }); $('songs').close(); await lade(); }
+  catch (f) { zeige('songfehler', f.message); } finally { $('speichern').disabled = false; }
+};
+
+$('beenden').onclick = async () => {
+  if ((await ruf('/auftrag').catch(() => ({}))).laeuft && !await frage('Es wird noch ein Set erstellt. Trotzdem beenden? Du kannst später weitersuchen.', 'Beenden')) return;
+  await ruf('/beenden', {}).catch(() => {});
+  document.querySelector('.seite').replaceChildren(neu('h1', { textContent: 'Songkarten' }), neu('p', { className: 'leise', textContent: 'Beendet. Du kannst dieses Fenster schließen.' }));
+};
+async function lade() {
+  stand = await ruf('/stand');
+  maleListen(); maleSets();
+  if (stand.auftrag.laeuft) folge();
+}
+{ // Muster für die Kartenvorschau, kein echter QR-Code
+  let d = '', z = 5; const ecke = (x, y) => (x < 8 || x > 16) && y < 8 || x < 8 && y > 16;
+  for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) { z = (z * 1103515245 + 12345) % 2147483648; if (!ecke(x, y) && z / 2147483648 > .52) d += `M${x} ${y}h1v1h-1z`; }
+  for (const [x, y] of [[0, 0], [18, 0], [0, 18]]) d += `M${x} ${y}h7v7h-7zm1 1v5h5v-5zm1 1h3v3h-3z`;
+  $('qr').setAttribute('d', d);
+}
+$('form').elements.stil.value = 'gruen'; maleFarben(); maleZeichen();
+ruf('/emojis').then(e => { emojis = e; }).catch(() => {});
+lade().catch(f => zeige('listenfehler', f.message));
+</script>
+</body>
+</html>

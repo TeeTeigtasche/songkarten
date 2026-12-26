@@ -67,6 +67,7 @@ function startHtml(): string {
     <footer>
       <div class="wahl" role="group" aria-label="Hördauer">${[5, 10, 0].map((s) => `<button data-tu="dauer" data-wert="${s}" aria-pressed="${s === hoerdauer}">${s ? `${s} Sek.` : an ? 'Ganz' : '30 Sek.'}</button>`).join('')}</div>
       <div class="quelle">${quelle}</div>
+      <a class="leise" href="erstellen.html">Eigene Karten erstellen</a>
       <button class="leise" data-tu="testsong">Ton testen</button>${installation}
       <p class="stand">Stand ${__STAND__}</p>
     </footer>`

@@ -6,13 +6,17 @@ const base = `${(process.env.BASE_PATH ?? '').replace(/\/$/, '')}/`
 
 export default defineConfig({
   base,
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    // jsPDF lädt diese drei nur für HTML und SVG nach. Beides nutzen wir nicht.
+    rollupOptions: { input: ['index.html', 'erstellen.html'], external: ['html2canvas', 'dompurify', 'canvg'] },
+  },
   define: { __STAND__: JSON.stringify(new Date().toISOString().slice(0, 10).split('-').reverse().join('.')) },
   plugins: [
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['apple-touch-icon.png', 'favicon.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2,wasm,json}'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2,wasm,json}'], globIgnores: ['emoji/**'] },
       manifest: {
         name: 'Songkarten',
         short_name: 'Songkarten',

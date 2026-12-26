@@ -13,7 +13,7 @@ from reportlab.lib.units import mm
 
 import karten
 import tabelle
-from abgleich import Treffer, bester_treffer, jahr_bestimmen, titel_saeubern
+from abgleich import Treffer, bester_treffer, jahr_bestimmen, kartentext, titel_saeubern
 from importieren import dateien, lies_csv
 from pdf import FARBEN, Layout, schriften_laden, umbrechen
 from quellen import ITunes, MusicBrainz, QuelleGestoert
@@ -209,6 +209,30 @@ class JahrDerFassung(unittest.TestCase):
         mb = self.mb([[{"title": "Lied", "first-release-date": "2005"}], [{"title": "Lied (Live)", "first-release-date": "1990"}]])
         self.assertEqual(mb.erstes_jahr("Lied - Live", "Band", "X"), 2005)
         self.assertEqual(self.fragen, ["isrc:X"])
+
+
+class AlteLieder(unittest.TestCase):
+    def test_ausweich_interpreten(self):
+        class NurB:
+            fragen = []
+
+            def finde(self, titel, interpret, dauer):
+                self.fragen.append((titel, interpret))
+                return Treffer("9", titel, interpret) if (titel, interpret) == ("T2", "B") else None
+        quelle = lies_csv("x", "Titel;Interpret;Jahr\nT1 | T2;A | B;1818\n".encode())
+        songs = []
+        karten.zusammenfuehren(songs, quelle, "alt")
+        karten.ergaenzen(songs[0], NurB(), None)
+        self.assertEqual([songs[0][k] for k in ("titel", "interpret", "jahr", "itunes_id", "abgeglichen")], ["T1", "B", "1818", "9", "ja"])
+        self.assertEqual(NurB.fragen, [("T1", "A"), ("T2", "A"), ("T1", "B"), ("T2", "B")])
+        self.assertEqual(karten.zusammenfuehren(songs, quelle, "alt")[0], 0)  # zweiter Import: kein Doppel
+
+    def test_kartentext(self):
+        self.assertEqual(kartentext("fire (feat. ZVC)", "Josiah Queen, ZVC"), ("fire", "Josiah Queen, ZVC"))
+        self.assertEqual(kartentext("X (with Julia Poe)", "J, Julia Poe")[0], "X")
+        self.assertEqual(kartentext("X (feat. Wer)", "J")[0], "X (feat. Wer)")
+        self.assertEqual(kartentext("X", "A, B, C, D, E")[1], "A, B, C u. a.")
+        self.assertEqual(kartentext("X", "A, B, C, D")[1], "A, B, C, D")
 
 
 class Druck(unittest.TestCase):

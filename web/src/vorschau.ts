@@ -6,7 +6,7 @@ import type { Karte } from './karte'
  * Deezer und iTunes erlauben normale Browser-Abfragen (CORS) nicht oder nur unzuverlässig.
  * Beide bieten offiziell JSONP an: Die Antwort kommt als kleines Skript.
  */
-function jsonp<T>(url: string, fristMs = 6000): Promise<T> {
+export function jsonp<T>(url: string, fristMs = 6000): Promise<T> {
   return new Promise((ok, fehler) => {
     const name = `__sk_${Math.random().toString(36).slice(2)}`
     const fenster = window as unknown as Record<string, unknown>
@@ -32,7 +32,7 @@ async function deezer(id: string): Promise<string | undefined> {
   return t.preview
 }
 
-async function itunes(id: string): Promise<string | undefined> {
+export async function itunes(id: string): Promise<string | undefined> {
   const a = await jsonp<{ results?: { previewUrl?: string }[] }>(
     `https://itunes.apple.com/lookup?id=${id}&country=${config.land}`,
   )

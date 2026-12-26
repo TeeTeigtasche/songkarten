@@ -1,14 +1,19 @@
 """Druckbogen erzeugen: Seite 1 QR-Codes, Seite 2 passende Rückseiten, und so weiter."""
 from __future__ import annotations
 
+import io
+import zipfile
 from dataclasses import dataclass
+from functools import lru_cache
 from math import cos, pi, sin
 from pathlib import Path
 
 import segno
+from abgleich import kartentext
 from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFError, TTFont
 from reportlab.pdfgen.canvas import Canvas
@@ -18,6 +23,9 @@ SCHWARZ, WEISS, RAHMEN = HexColor("#111111"), HexColor("#ffffff"), HexColor("#14
 # Farbe je Jahrzehnt (2000er, 2010er, ..., 1990er), nur auf der Rückseite. Vorne wäre sie ein Hinweis auf das Jahr.
 # Alle sind dunkel genug für weiße Schrift.
 FARBEN = ["#2b66a8", "#6a4c93", "#b0323f", "#5b4636", "#4d5a66", "#4a6b2a", "#80600a", "#a34a16", "#a82e70", "#17705f"]
+ALT = "#3a3a3a"  # alles vor 1930
+GRUEN, CREME, ORANGE = "#14302b", "#f4ead5", "#ff7a45"  # Farben der App
+EMOJIS = ORDNER / "oberflaeche/emojis.zip"
 SYMBOLE = ("note", "kreuz", "stern", "herz", "krone", "blitz")
 FELD = 3 * mm  # Abstand des Farbfelds zum Kartenrand, gleicht kleine Fehler beim Drucken und Schneiden aus
 RAND = 8 * mm  # Druckerrand, der frei bleiben muss
@@ -172,11 +180,51 @@ def symbol(c: Canvas, name: str, x: float, y: float, g: float, farbe) -> None:
     c.restoreState()
 
 
-def vorderseite(c: Canvas, x: float, y: float, g: float, inhalt: str, zeichen: str = "note", farbig: bool = True) -> None:
-    c.setStrokeColor(RAHMEN if farbig else SCHWARZ)
+@lru_cache(maxsize=64)
+def emoji_bild(code: str, farbig: bool) -> ImageReader:
+    from PIL import Image  # kommt mit reportlab
+    try:
+        with zipfile.ZipFile(EMOJIS) as archiv:
+            bild = Image.open(io.BytesIO(archiv.read(f"{code}.png"))).convert("RGBA")
+    except (KeyError, OSError) as e:
+        raise PdfFehler(f"Das Emoji {code} gibt es nicht.") from e
+    return ImageReader(bild if farbig else bild.convert("LA").convert("RGBA"))
+
+
+def kontrast(a: str, b: str) -> float:
+    """Helligkeitskontrast zweier Farben nach WCAG, von 1 bis 21."""
+    def hell(f: str) -> float:
+        r, g, b = (k / 12.92 if k <= 0.04045 else ((k + 0.055) / 1.055) ** 2.4 for k in (int(f[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    h, d = sorted((hell(a), hell(b)), reverse=True)
+    return (h + 0.05) / (d + 0.05)
+
+
+def schriftfarbe(grund: str) -> str:
+    """Weiß oder fast Schwarz, je nachdem was auf dem Hintergrund besser lesbar ist."""
+    return max(("#ffffff", "#111111"), key=lambda f: kontrast(f, grund))
+
+
+def zeichenreihe(c: Canvas, namen: list[str], x: float, y: float, g: float, farbe, farbig: bool) -> None:
+    """Symbole oder Emojis nebeneinander, Mitte bei (x, y). g ist die Kartengröße."""
+    schritt = g * 0.14
+    for i, name in enumerate(namen):
+        mx = x + (i - (len(namen) - 1) / 2) * schritt
+        if name in SYMBOLE:
+            symbol(c, name, mx, y, g * 0.085, farbe)
+        else:
+            k = g * 0.108
+            c.drawImage(emoji_bild(name, farbig), mx - k / 2, y - k / 2, k, k, mask="auto")
+
+
+def vorderseite(c: Canvas, x: float, y: float, g: float, inhalt: str, zeichen: str | list[str] = "note", farbig: bool = True,
+                grund: str | None = None) -> None:
+    # Sehr helle eigene Farben wären als Rahmen auf Weiß kaum zu sehen.
+    farbe = SCHWARZ if not farbig else HexColor(grund) if grund and kontrast(grund, "#ffffff") >= 3 else RAHMEN
+    c.setStrokeColor(farbe)
     c.setLineWidth((0.9 if farbig else 0.3) * mm)
     c.roundRect(x + FELD, y + FELD, g - 2 * FELD, g - 2 * FELD, 4 * mm, stroke=1, fill=0)
-    symbol(c, zeichen, x + g / 2, y + g * 0.125, g * 0.085, RAHMEN if farbig else SCHWARZ)
+    zeichenreihe(c, [zeichen] if isinstance(zeichen, str) else zeichen, x + g / 2, y + g * 0.125, g, farbe, farbig)
     matrix = [list(z) for z in segno.make(inhalt, error="m", micro=False).matrix]
     n = len(matrix)
     seite = g * 0.64
@@ -197,14 +245,20 @@ def vorderseite(c: Canvas, x: float, y: float, g: float, inhalt: str, zeichen: s
     c.drawPath(pfad, stroke=0, fill=1)
 
 
-def rueckseite(c: Canvas, x: float, y: float, g: float, song: dict, farbig: bool = True) -> None:
+def rueckseite(c: Canvas, x: float, y: float, g: float, song: dict, farbig: bool = True, gruen: bool = False,
+               grund: str | None = None) -> None:
     mitte, innen = x + g / 2, g - 2 * FELD - 5 * mm
     jahr = int(song["jahr"])
-    farbe = HexColor(FARBEN[(jahr // 10) % 10])
+    farbe = FARBEN[(jahr // 10) % 10] if jahr >= 1930 else ALT
+    titel, interpret = kartentext(song["titel"], song["interpret"])
     if farbig:
-        c.setFillColor(farbe)
+        c.setFillColor(HexColor(grund or (GRUEN if gruen else farbe)))
         c.roundRect(x + FELD, y + FELD, g - 2 * FELD, g - 2 * FELD, 4 * mm, stroke=0, fill=1)
     text_farbe, jahr_farbe = (WEISS, WEISS) if farbig else (SCHWARZ, SCHWARZ)
+    if farbig and grund:
+        text_farbe = jahr_farbe = HexColor(schriftfarbe(grund))
+    elif farbig and gruen:
+        text_farbe, jahr_farbe = HexColor(CREME), HexColor(ORANGE)
 
     def block(text: str, schrift: str, start: float, oben: float, max_zeilen: int, farbe) -> None:
         """Zentrierter Text, dessen Mitte bei `oben` liegt."""
@@ -216,23 +270,29 @@ def rueckseite(c: Canvas, x: float, y: float, g: float, song: dict, farbig: bool
         for i, zeile in enumerate(zeilen):
             c.drawCentredString(mitte, basis - i * zeilenhoehe, zeile)
 
-    block(song["interpret"], "KarteFett", 12.5, y + g * 0.79, 3, text_farbe)
+    block(interpret, "KarteFett", 12.5, y + g * 0.79, 3, text_farbe)
     block(str(jahr), "KarteFett", 46, y + g * 0.505, 1, jahr_farbe)
-    block(song["titel"], "Karte", 12.5, y + g * 0.22, 3, text_farbe)
+    block(titel, "Karte", 12.5, y + g * 0.22, 3, text_farbe)
 
 
-def karten_pdf(ziel: Path, songs: list[dict], layout: Layout, inhalt, zeichen=lambda song: "note", farbig: bool = True) -> int:
-    """Schreibt das PDF und gibt die Zahl der Blätter zurück. inhalt(song) liefert den QR-Text."""
+def karten_pdf(ziel: Path, songs: list[dict], layout: Layout, inhalt, zeichen=lambda song: "note", farbig: bool = True,
+              gruen: bool = False, farben: list[str] | None = None) -> int:
+    """Eigene Farben wechseln sich von Karte zu Karte ab.
+
+    Schreibt das PDF und gibt die Zahl der Blätter zurück. inhalt(song) liefert den QR-Text."""
     c = _leinwand(ziel, "Songkarten")
     seiten = [songs[i:i + layout.je_seite] for i in range(0, len(songs), layout.je_seite)]
-    for gruppe in seiten:
+    farben = farben or [None]
+    for nr, gruppe in enumerate(seiten):
+        # Vorne haben alle Karten denselben Rahmen, damit man sie nicht unterscheiden kann.
         layout.schnittmarken(c)
         for i, song in enumerate(gruppe):
-            vorderseite(c, *layout.platz(i, False), layout.groesse, inhalt(song), zeichen(song), farbig)
+            vorderseite(c, *layout.platz(i, False), layout.groesse, inhalt(song), zeichen(song), farbig, farben[0])
         c.showPage()
         c.translate(layout.versatz_x, layout.versatz_y)
         for i, song in enumerate(gruppe):
-            rueckseite(c, *layout.platz(i, True), layout.groesse, song, farbig)
+            rueckseite(c, *layout.platz(i, True), layout.groesse, song, farbig, gruen,
+                       farben[(nr * layout.je_seite + i) % len(farben)])
         c.showPage()
     _sichern(c, ziel)
     return len(seiten)

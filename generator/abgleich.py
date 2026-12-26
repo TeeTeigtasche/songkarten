@@ -42,6 +42,15 @@ def ist_andere_fassung(titel: str) -> bool:
     return bool(_FASSUNG.search(titel))
 
 
+def kartentext(titel: str, interpret: str) -> tuple[str, str]:
+    """Kürzt für den Druck: kein "(feat. X)", wenn X schon beim Interpreten steht, und höchstens drei Namen."""
+    m = _FEAT.search(titel)
+    if m and normal(re.sub(r"^\W*(?:feat\.?|ft\.?|featuring|with)\s", "", m.group().strip(), flags=re.I)) in normal(interpret):
+        titel = _FEAT.sub("", titel).strip() or titel
+    namen = interpret.split(", ")
+    return titel, interpret if len(namen) <= 4 else ", ".join(namen[:3]) + " u. a."
+
+
 def normal(text: str) -> str:
     text = unicodedata.normalize("NFKD", text.casefold().replace("&", " and "))
     text = "".join(z for z in text if not unicodedata.combining(z))
@@ -94,7 +103,7 @@ def bester_treffer(titel: str, interpret: str, dauer_ms: int, liste: list[Treffe
 def jahr_aus(datum: str | None) -> int | None:
     m = re.match(r"(\d{4})", datum or "")
     jahr = int(m.group(1)) if m else 0
-    return jahr if 1890 <= jahr <= 2100 else None
+    return jahr if 1000 <= jahr <= 2100 else None
 
 
 def jahr_bestimmen(

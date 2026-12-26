@@ -138,6 +138,9 @@ Spotify nennt das Datum des **Albums**. Bei Remastern und Samplern ist das oft J
 3. **GitHub:** neues Konto, Anleitung in `GITHUB.md`. Die App läuft unter `https://teeteigtasche.github.io/songkarten/`. Diese Adresse steht in den QR-Codes.
 4. **Kartengröße:** 60 × 60 mm.
 5. **Jahr bei Covern:** Es zählt das Jahr des Covers. Live-Versionen und Remixes behandelt der Generator genauso (Annahme).
+6. **Karten-Sets:** Ein Fenster für Windows und Mac (`Songkarten Windows.bat`, `Songkarten Mac.command`) erstellt aus mehreren CSV-Listen beliebig viele Sets mit eigenem Namen und bis zu drei Emojis. Es ist ein lokaler Server, der nur auf dem eigenen Computer erreichbar ist, bedient im Browser und im grünen Design der App. Die Sets liegen in `generator/sets/`.
+7. **Alte Lieder:** Bei Chorälen und Weihnachtsliedern zählt das Entstehungsjahr, nicht das der Aufnahme.
+8. **Online für alle:** Variante A. Jeder legt auf `erstellen.html` ein Profil an, das nur in seinem Browser liegt (IndexedDB). Kein Server, keine Konten, keine fremden Daten. Übertragen geht per Datei. Eine Anmeldung kann später dazukommen.
 
 ## 6. Getestet und nicht getestet
 

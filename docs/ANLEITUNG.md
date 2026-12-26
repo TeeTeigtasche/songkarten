@@ -1,5 +1,30 @@
 # Anleitung
 
+## Karten auf der Webseite erstellen (ohne Installation)
+
+Auf der Startseite der App auf **Eigene Karten erstellen** tippen, oder direkt `https://DEINNAME.github.io/songkarten/erstellen.html` öffnen und weitergeben.
+
+1. Profil anlegen. Es bleibt nur in diesem Browser, niemand sonst sieht es.
+2. **Neue Liste** anlegen und Lieder suchen, oder eine CSV laden.
+3. Listen ankreuzen, Namen, Emojis und Farben wählen, **Set erstellen**.
+4. **PDF farbig** oder **PDF schlicht** laden und beidseitig drucken. Vorher einmal **Drucker einrichten** öffnen und die Testseite prüfen.
+
+Unter **Profil** lässt sich alles als Datei sichern und auf einem anderen Gerät laden. Einzelne Listen gibst du mit **Als CSV speichern** weiter.
+
+## Karten-Sets im Fenster erstellen (Windows und Mac)
+
+Das ist der einfachste Weg. Die Befehle in Schritt 3 bis 5 brauchst du dann nicht.
+
+1. **Windows:** Doppelklick auf `Songkarten Windows.bat`. Warnt Windows, klicke auf „Weitere Informationen“ und „Trotzdem ausführen“.
+   **Mac:** Doppelklick auf `Songkarten Mac.command`. Blockiert macOS den Start, erlaube ihn unter Systemeinstellungen > Datenschutz & Sicherheit. Meldet der Mac fehlende Rechte, gib im Terminal `chmod +x ` ein, ziehe die Datei hinein und drücke Enter.
+2. Nötig ist Python 3.11 oder neuer (https://www.python.org/downloads/). Fehlende Pakete installiert das Programm beim ersten Start selbst.
+3. Das Fenster öffnet sich im Browser, läuft aber nur auf deinem Computer. Lass das schwarze Fenster dabei offen.
+4. Ziehe CSV-Dateien hinein, kreuze eine oder mehrere an, gib der Kategorie einen Namen, wähle bis zu drei Emojis und klicke auf **Karten-Set erstellen**.
+5. Für die Rückseite wählst du Grün, eine Farbe je Jahrzehnt oder ein bis sechs eigene Farben. Die Schrift wird automatisch hell oder dunkel.
+6. Unter **Songs** kannst du reinhören, Jahre ändern und Songs abwählen.
+
+Jedes Set liegt mit beiden PDFs in `generator/sets/<Name>`. Doppelte Songs werden erkannt, schon gefundene nicht noch einmal gesucht. Mit der Spalte `iTunes-ID` in der CSV entfällt die Suche ganz.
+
 Arbeite die Schritte in dieser Reihenfolge ab. Drucke erst, wenn der Handytest (Schritt 2) klappt.
 
 ## 1. Web-App online stellen
@@ -81,6 +106,8 @@ Neue Ausgaben: `web/tools/hitster_listen.py` erneut ausführen und den Namen in 
 ## Eigene Listen importieren
 
 Eine CSV-Datei mit den Spalten `Titel;Interpret;Jahr` genügt. Ein eingetragenes Jahr wird übernommen und nur gemeldet, wenn ein Dienst ein früheres nennt.
+
+Bei alten Liedern mit vielen Aufnahmen kannst du mehrere Interpreten oder Schreibweisen mit ` | ` trennen, zum Beispiel `Stille Nacht | Stille Nacht, heilige Nacht;Wiener Sängerknaben | Helene Fischer;1818`. Die erste Aufnahme, die iTunes kennt, kommt auf die Karte. Trage hier das Jahr ein, in dem das Lied entstanden ist, nicht das der Aufnahme. Jahre ab 1000 sind möglich, Karten vor 1930 sind dunkelgrau.
 
 ## 7. Später: ganze Songs mit Spotify Premium
 
