@@ -4,7 +4,7 @@ Stand: 26. Dezember 2026
 
 ## Kurzfassung
 
-- **Machbar ohne Server und ohne laufende Kosten:** ja. Einzige Ausnahme ist Spotify Premium, das der Besitzer der Client-ID haben muss.
+- **Machbar ohne Server und ohne laufende Kosten:** ja. Premium wäre nur für den Spotify-Login und das direkte Lesen per API nötig.
 - **Größtes Risiko:** Spotifys Regeln, nicht die Technik. Sie verbieten Spiele ausdrücklich.
 - **Tragende Tonquelle ist deshalb die 30-Sekunden-Vorschau.** Spotify ist ein abschaltbarer Zusatz.
 - **Zweites Risiko:** falsche Jahreszahlen durch Remaster und Sampler. Deshalb gibt es vor dem Druck eine Prüfliste.
@@ -133,8 +133,8 @@ Spotify nennt das Datum des **Albums**. Bei Remastern und Samplern ist das oft J
 ## 5. Entscheidungen vom 26. Dezember 2026
 
 1. **Ton:** vorerst nur Vorschau. Die Spotify-ID steht trotzdem im QR-Code, ein späterer Login braucht also keinen Neudruck.
-2. **Playlists:** Der Generator liest sie über Spotify und speichert sie in `songs.xlsx`. Eine Datenbank ist nicht nötig.
-3. **GitHub:** neues Konto, Anleitung in `GITHUB.md`. **Offen:** Benutzername und damit die Adresse für die QR-Codes.
+2. **Playlists:** Kein Premium vorhanden. Deshalb Export mit Exportify als CSV, der Generator macht daraus `songs.xlsx`.
+3. **GitHub:** neues Konto, Anleitung in `GITHUB.md`. Die App läuft unter `https://teeteigtasche.github.io/songkarten/`. Diese Adresse steht in den QR-Codes.
 4. **Kartengröße:** 60 × 60 mm.
 5. **Jahr bei Covern:** Es zählt das Jahr des Covers. Live-Versionen und Remixes behandelt der Generator genauso (Annahme).
 
@@ -142,4 +142,4 @@ Spotify nennt das Datum des **Albums**. Bei Remastern und Samplern ist das oft J
 
 **Getestet** (Chromium mit simulierter Kamera und nachgestellten Musikdiensten): QR-Code aus dem PDF scannen, Vorschau, Ausfall einzelner Dienste, Start ohne Internet, Spotify-Login samt Fehlerfällen, Einlesen einer Playlist, Lage der Rückseiten.
 
-**Nicht getestet:** echte Antworten von Spotify, Deezer, iTunes und MusicBrainz (aus meiner Arbeitsumgebung gesperrt), echte Handys, iOS Safari, ein echter Drucker, Windows und der erste Lauf auf GitHub.
+**Nicht getestet:** der Generator mit echten Diensten, iOS Safari, ein echter Drucker und Windows. Auf GitHub läuft die App, und der Testton spielt auf einem echten Gerät.

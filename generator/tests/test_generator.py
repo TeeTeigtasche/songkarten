@@ -2,6 +2,7 @@
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,6 +13,7 @@ from reportlab.lib.units import mm
 import karten
 import tabelle
 from abgleich import Treffer, bester_treffer, jahr_bestimmen, titel_saeubern
+from importieren import dateien, lies_csv
 from pdf import Layout, schriften_laden, umbrechen
 from quellen import MusicBrainz, QuelleGestoert
 from spotify import lies_eintrag, playlist_id
@@ -71,6 +73,31 @@ class SpotifyDaten(unittest.TestCase):
 
 def song(**k):
     return {**{s: "" for s in tabelle.SPALTEN}, "drucken": "ja", "titel": "A", "interpret": "B", **k}
+
+
+class Import(unittest.TestCase):
+    ID = "4uLU6hMCjMI75M1A2tKUQC"
+
+    def test_exportify_deutsch(self):
+        text = ('"Track-URI","Track-Name","Künstler-URI(s)","Künstlername(n)","Veröffentlichungsdatum des Albums","Track-Dauer (ms)","ISRC"\r\n'
+                f'"spotify:track:{self.ID}","Hallo, ""Welt""","x","Tyler\\, The Creator, Ärzte","1987-11-12","213573","gbarl9300135"\r\n')
+        s = lies_csv("x", text.encode())[0]
+        self.assertEqual((s["titel"], s["interpret"], s["spotify_id"], s["isrc"], s["dauer_ms"], s["album_datum"]),
+                         ('Hallo, "Welt"', "Tyler, The Creator, Ärzte", self.ID, "GBARL9300135", 213573, "1987-11-12"))
+
+    def test_exportify_net_und_tunemymusic(self):
+        a = lies_csv("a", f"Track URI,ISRC,Track Name,Album Name,Artist Name(s),Release Date,Duration (ms)\nspotify:track:{self.ID},I1,T,Al,A;B,1999,5\n".encode("utf-8-sig"))
+        b = lies_csv("b", f"Track name,Artist name,Album,Playlist name,Type,ISRC,Spotify - id\nT,A,Al,P,Playlist,I1,{self.ID}\n".encode())
+        self.assertEqual((a[0]["interpret"], a[0]["dauer_ms"], a[0]["album_datum"]), ("A, B", 5, "1999"))
+        self.assertEqual((b[0]["titel"], b[0]["interpret"], b[0]["spotify_id"], b[0]["isrc"]), ("T", "A", self.ID, "I1"))
+
+    def test_zip(self):
+        with tempfile.TemporaryDirectory() as d:
+            with zipfile.ZipFile(Path(d) / "alle.zip", "w") as z:
+                z.writestr("party.csv", "Titel;Interpret\nA;B\n")
+                z.writestr("saved_albums.csv", "x")
+            self.assertEqual([n for n, _ in dateien(Path(d))], ["party"])
+            self.assertEqual(lies_csv(*dateien(Path(d))[0])[0]["titel"], "A")
 
 
 class Tabelle(unittest.TestCase):

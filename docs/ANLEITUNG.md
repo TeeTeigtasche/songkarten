@@ -23,22 +23,22 @@ copy config.beispiel.toml config.toml
 
 Trage in `config.toml` unter `[app]` deine App-Adresse und unter `[suche]` einen Kontakt ein.
 
-## 4. Spotify verbinden (zum Lesen der Playlists)
+## 4. Playlists exportieren (ohne Premium)
 
-Lies vorher im Plan den Abschnitt „Spotify verbietet Spiele“.
+1. Öffne https://exportify.app/ und klicke auf „Get Started“ / „Loslegen“. Melde dich mit deinem normalen Spotify-Konto an. Die Seite bekommt nur Leserechte.
+2. Klicke bei jeder gewünschten Playlist auf **Export**.
+3. Lege die CSV-Dateien in den Ordner `generator/playlists`. Fehlt er, legt ihn `python karten.py import` an. Öffne die Dateien vorher nicht in Excel, das kann sie beschädigen.
 
-1. Lege auf https://developer.spotify.com/dashboard eine App an. Dein Konto braucht Premium.
-2. Trage als **Redirect URI** genau das ein: `http://127.0.0.1:8888/callback`
-3. Wähle als API **Web API**.
-4. Kopiere die **Client ID** in `config.toml`. Das Client Secret brauchst du nirgends.
-5. Trage deine Playlist-Links in `config.toml` ein.
+Klappt Exportify nicht, geht auch der CSV-Export von https://www.tunemymusic.com (kostenlos bis 500 Songs).
 
-**Ohne Spotify-API geht es auch:** Lege `songs.xlsx` mit den Spalten `Titel`, `Interpret` und `Jahr` (darf leer sein) an und starte `python karten.py abgleich`.
+**Mit Premium** geht es auch direkt: Client ID und Playlist-Links in `config.toml` eintragen, Redirect URI `http://127.0.0.1:8888/callback` im Spotify-Dashboard hinterlegen und `python karten.py holen` starten.
+
+**Zugriff wieder entziehen:** Auf https://www.spotify.com/account/apps/ kannst du Exportify nach dem Export entfernen.
 
 ## 5. Karten erstellen
 
 ```
-python karten.py holen
+python karten.py import
 ```
 
 Das dauert etwa 4 Sekunden pro Song. Mit Strg+C kannst du unterbrechen, `python karten.py abgleich` macht später weiter.

@@ -2,7 +2,8 @@
 
     python karten.py testseite   Testblatt für den beidseitigen Druck
     python karten.py demo        Beispielkarten ohne Spotify
-    python karten.py holen       Playlists lesen und Songs abgleichen -> songs.xlsx
+    python karten.py import      Exporte aus dem Ordner "playlists" (CSV/ZIP) -> songs.xlsx
+    python karten.py holen       Playlists über die Spotify-API (braucht Premium) lesen und Songs abgleichen -> songs.xlsx
     python karten.py abgleich    nur songs.xlsx ergänzen (auch für selbst eingetragene Songs)
     python karten.py pdf         songs.xlsx -> karten.pdf
 """
@@ -18,12 +19,14 @@ from reportlab.lib.units import mm
 
 import tabelle
 from abgleich import jahr_aus, jahr_bestimmen, normal, titel_saeubern
+from importieren import ImportFehler, dateien, lies_csv
 from pdf import Layout, PdfFehler, fehlende_zeichen, karten_pdf, schriften_laden, test_pdf
 from quellen import Deezer, ITunes, MusicBrainz, QuelleGestoert
 from spotify import Spotify, SpotifyFehler
 
 ORDNER = Path(__file__).resolve().parent
 SONGS, AUSGABE = ORDNER / "songs.xlsx", ORDNER / "ausgabe"
+EXPORTE = ORDNER / "playlists"
 
 
 class Abbruch(Exception):
@@ -152,7 +155,7 @@ def bilanz(songs: list[dict]) -> None:
 def befehl_holen(cfg: dict) -> None:
     sp = cfg.get("spotify", {})
     if not sp.get("client_id") or not sp.get("playlists"):
-        raise Abbruch("Trage in config.toml zuerst client_id und playlists ein (Anleitung: docs/ANLEITUNG.md).")
+        raise Abbruch("„holen“ braucht client_id und playlists in config.toml und Spotify Premium. Ohne Premium: python karten.py import")
     songs = tabelle.lesen(SONGS)
     zugang = Spotify(sp["client_id"], ORDNER / ".spotify_token.json")
     for nr, link in enumerate(sp["playlists"], 1):
@@ -164,10 +167,25 @@ def befehl_holen(cfg: dict) -> None:
     befehl_abgleich(cfg)
 
 
+def befehl_import(cfg: dict) -> None:
+    EXPORTE.mkdir(exist_ok=True)
+    exporte = dateien(EXPORTE)
+    if not exporte:
+        raise Abbruch(f"Lege zuerst deine exportierten Playlists (CSV oder ZIP) in diesen Ordner:\n  {EXPORTE}")
+    songs = tabelle.lesen(SONGS)
+    for name, inhalt in exporte:
+        neu, doppelt = zusammenfuehren(songs, lies_csv(name, inhalt), name)
+        print(f"{name}: {neu} neue Songs" + (f", {len(doppelt)} doppelte übersprungen:" if doppelt else ""))
+        for d in doppelt:
+            print("   -", d)
+    tabelle.schreiben(SONGS, songs)
+    befehl_abgleich(cfg)
+
+
 def befehl_abgleich(cfg: dict) -> None:
     songs = tabelle.lesen(SONGS)
     if not songs:
-        raise Abbruch("songs.xlsx ist leer oder fehlt. Starte zuerst „python karten.py holen“.")
+        raise Abbruch("songs.xlsx ist leer oder fehlt. Starte zuerst „python karten.py import“.")
     abgleichen(songs, cfg)
     tabelle.schreiben(SONGS, songs)
     bilanz(songs)
@@ -179,7 +197,7 @@ def befehl_pdf(cfg: dict, songs: list[dict] | None = None, name: str = "karten.p
     mit_login = cfg.get("app", {}).get("spotify_login", False)
     alle = tabelle.lesen(SONGS) if songs is None else songs
     if not alle:
-        raise Abbruch("songs.xlsx ist leer oder fehlt. Starte zuerst „python karten.py holen“.")
+        raise Abbruch("songs.xlsx ist leer oder fehlt. Starte zuerst „python karten.py import“.")
     druck, ausgelassen = [], []
     for s in alle:
         if s["drucken"].casefold() in ("nein", "n", "no", "0"):
@@ -225,14 +243,14 @@ def befehl_demo(cfg: dict) -> None:
 
 
 def main() -> int:
-    befehle = {"testseite": befehl_testseite, "demo": befehl_demo, "holen": befehl_holen,
+    befehle = {"testseite": befehl_testseite, "demo": befehl_demo, "import": befehl_import, "holen": befehl_holen,
                "abgleich": befehl_abgleich, "pdf": befehl_pdf}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("befehl", choices=befehle)
     wahl = p.parse_args().befehl
     try:
         befehle[wahl](einstellungen())
-    except (Abbruch, SpotifyFehler, PdfFehler, tabelle.TabellenFehler) as e:
+    except (Abbruch, ImportFehler, SpotifyFehler, PdfFehler, tabelle.TabellenFehler) as e:
         print(f"\nFehler: {e}", file=sys.stderr)
         return 1
     return 0
